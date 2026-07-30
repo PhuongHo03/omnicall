@@ -24,14 +24,6 @@ class SpeechRegion:
     confidence: float
 
 
-@dataclass(frozen=True)
-class SpeakerTurn:
-    start_ms: int
-    end_ms: int
-    speaker: str
-    confidence: float
-
-
 class AudioPreprocessor(Protocol):
     provider_name: str
     provider_model: str

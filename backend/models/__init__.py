@@ -7,10 +7,11 @@ from backend.models.meeting_models import (
     ChatTurn,
     Meeting,
     MeetingAsset,
-    MeetingChunkRecord,
-    MeetingIntelligenceResult,
-    MeetingRetrievalSnapshot,
-    MeetingTranscriptWindow,
+)
+from backend.transcript_rag.models.entities import (
+    TranscriptRAGChunk,
+    TranscriptRAGIndex,
+    TranscriptRAGSegment,
 )
 
 __all__ = [
@@ -21,9 +22,8 @@ __all__ = [
     "AuditEvent",
     "Meeting",
     "MeetingAsset",
-    "MeetingChunkRecord",
-    "MeetingIntelligenceResult",
-    "MeetingRetrievalSnapshot",
-    "MeetingTranscriptWindow",
+    "TranscriptRAGChunk",
+    "TranscriptRAGIndex",
+    "TranscriptRAGSegment",
     "User",
 ]

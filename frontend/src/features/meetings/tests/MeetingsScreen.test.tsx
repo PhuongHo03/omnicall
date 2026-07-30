@@ -51,7 +51,6 @@ function workspaceFixture(overrides: Record<string, unknown> = {}) {
     discardRecording: noop,
     downloadAsset: noop,
     downloadRecording: noop,
-    intelligenceResult: {},
     isLoading: false,
     isOperationLocked: false,
     isRecording: false,
@@ -70,6 +69,9 @@ function workspaceFixture(overrides: Record<string, unknown> = {}) {
       status: "READY",
       failureCode: null,
       failureReason: null,
+      chatAvailable: true,
+      chatSource: "transcript_rag",
+      transcriptRagStatus: null,
       pendingChatStatus: "started",
       createdAt: "2026-07-15T00:00:00Z",
       updatedAt: "2026-07-15T00:00:00Z",
@@ -127,12 +129,19 @@ describe("MeetingsScreen", () => {
     expect(refreshChatHistory).not.toHaveBeenCalled();
   });
 
+  it("hides the Process action when the selected meeting is ready", () => {
+    useMeetingWorkspaceMock.mockReturnValue(workspaceFixture());
+
+    render(<MeetingsScreen requestedMeetingId="meeting-1" token="token" userId="user-1" onSelectedMeetingChange={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+  });
+
   it("keeps upload visible but disables meeting actions while recording", () => {
     useMeetingWorkspaceMock.mockReturnValue(workspaceFixture({
       canUpload: true,
       isOperationLocked: true,
       isRecording: true,
-      intelligenceResult: null,
       recordingSession: {
         id: "user-1:meeting-1",
         ownerId: "user-1",
@@ -156,6 +165,9 @@ describe("MeetingsScreen", () => {
         status: "DRAFT",
         failureCode: null,
         failureReason: null,
+        chatAvailable: false,
+        chatSource: null,
+        transcriptRagStatus: null,
         pendingChatStatus: null,
         createdAt: "2026-07-15T00:00:00Z",
         updatedAt: "2026-07-15T00:00:00Z",
@@ -179,6 +191,9 @@ describe("MeetingsScreen", () => {
         status: "FAILED",
         failureCode: "NO_RECOGNIZABLE_SPEECH",
         failureReason: "No clear speech was detected in this recording.",
+        chatAvailable: false,
+        chatSource: null,
+        transcriptRagStatus: null,
         retryAllowed: true,
       },
     }));
@@ -188,5 +203,30 @@ describe("MeetingsScreen", () => {
     expect(screen.getByText("Không phát hiện lời nói rõ ràng")).toBeInTheDocument();
     expect(screen.getByText(/Bản ghi vẫn có thể nghe lại hoặc tải xuống/)).toBeInTheDocument();
     expect(screen.queryByText("No clear speech was detected in this recording.")).not.toBeInTheDocument();
+  });
+
+  it("keeps chat available whenever the transcript index is ready", () => {
+    const submitChatQuestion = vi.fn();
+    useMeetingWorkspaceMock.mockReturnValue(workspaceFixture({
+      chatMessages: [],
+      submitChatQuestion,
+      selectedMeeting: {
+        ...workspaceFixture().selectedMeeting,
+        status: "FAILED",
+        failureCode: "PROCESSING_FAILED",
+        failureReason: "Meeting processing failed. Please retry later.",
+        chatAvailable: true,
+        chatSource: "transcript_rag",
+        transcriptRagStatus: "ready",
+        pendingChatStatus: null,
+        retryAllowed: true,
+      },
+    }));
+
+    render(<MeetingsScreen requestedMeetingId="meeting-1" token="token" userId="user-1" onSelectedMeetingChange={vi.fn()} />);
+
+    expect(screen.getByRole("textbox")).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(submitChatQuestion).toHaveBeenCalledOnce();
   });
 });

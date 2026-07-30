@@ -1,4 +1,4 @@
-import { AlertCircle, Bot, CheckCircle2, FileAudio, Workflow } from "lucide-react";
+import { AlertCircle, Bot, CheckCircle2, FileAudio, TriangleAlert, Workflow } from "lucide-react";
 import { EmptyState } from "../../../shared/components/EmptyState";
 
 import type { AdminOperationalLog } from "../types/adminTypes";
@@ -23,7 +23,11 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
         const question = stringValue(event.chat.questionPreview) ?? stringValue(event.chat.question);
         const isSelected = selectedEventId === event.id;
         const FlowIcon = event.flow === "rag" ? Bot : Workflow;
-        const LevelIcon = event.level === "error" ? AlertCircle : CheckCircle2;
+        const LevelIcon = event.level === "error"
+          ? AlertCircle
+          : event.level === "warning"
+            ? TriangleAlert
+            : CheckCircle2;
         const displayName = meetingNameOverride || event.meetingName || event.meetingId || "System";
         return (
           <button
@@ -33,7 +37,7 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
             role="listitem"
             onClick={() => onSelect(event.id)}
           >
-            <div className="admin-log-event__rail">
+            <div className={`admin-log-event__rail admin-log-event__rail--${event.level}`}>
               <LevelIcon size={16} />
               <span />
             </div>

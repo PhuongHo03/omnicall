@@ -15,7 +15,6 @@ from backend.providers.queue_provider import (
 )
 from backend.repositories.chat_repository import ChatTurnRepository
 from backend.repositories.meeting_repository import MeetingRepository
-from backend.repositories.retrieval_repository import MeetingChunkRepository
 
 
 class ProcessingReconciliationService:
@@ -38,7 +37,6 @@ class ProcessingReconciliationService:
         self.meetings = meetings or MeetingRepository(session)
         self.chat_queue_provider = chat_queue_provider or get_chat_queue_provider()
         self.chat_turns = ChatTurnRepository(session)
-        self.retrieval_snapshots = MeetingChunkRepository(session)
 
     def reconcile(self) -> dict[str, int | str]:
         lock_ttl = max(self.settings.processing_reconciliation_interval_seconds * 2, 60)
@@ -77,7 +75,6 @@ class ProcessingReconciliationService:
                 "failed": failed,
                 "stale_chat_scanned": chat_result["scanned"],
                 "stale_chat_republished": chat_result["republished"],
-                "retrieval_repair_queued": chat_result["retrieval_repair_queued"],
             }
         finally:
             self.lock_provider.release(self.lock_key, lock_token)
@@ -87,7 +84,6 @@ class ProcessingReconciliationService:
             return {
                 "scanned": 0,
                 "republished": 0,
-                "retrieval_repair_queued": 0,
             }
         turns = self.chat_turns.list_stale_active(
             updated_before=stale_before,
@@ -113,37 +109,7 @@ class ProcessingReconciliationService:
             republished += 1
             CHAT_TURN_TOTAL.labels("recovered").inc()
 
-        repair_claims = self.retrieval_snapshots.claim_stale_repairs(
-            updated_before=stale_before,
-            limit=self.settings.processing_reconciliation_batch_size,
-            lease_seconds=self._retrieval_repair_lease_seconds(),
-        )
-        # Claims must be durable before the broker can expose their tokens.
-        self.session.commit()
-        retrieval_repair_queued = 0
-        for claim in repair_claims:
-            try:
-                self.queue_provider.enqueue_retrieval_repair(
-                    meeting_id=claim.meeting_id,
-                    repair_token=claim.token,
-                )
-            except Exception:
-                self.retrieval_snapshots.restore_repair_pending_if_owned(
-                    meeting_id=claim.meeting_id,
-                    token=claim.token,
-                )
-                self.session.commit()
-                continue
-            retrieval_repair_queued += 1
         return {
             "scanned": len(turns),
             "republished": republished,
-            "retrieval_repair_queued": retrieval_repair_queued,
         }
-
-    def _retrieval_repair_lease_seconds(self) -> int:
-        return max(
-            60,
-            int(self.settings.redis_processing_lock_ttl_seconds),
-            int(self.settings.processing_reconciliation_stale_seconds) * 2,
-        )

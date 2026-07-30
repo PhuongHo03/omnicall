@@ -1,14 +1,20 @@
-import { createClientId } from "../../../shared/utils/id";
-import type { ChatFeedbackRating, MeetingChatMessage, PipelineTrace } from "../types/meetingTypes";
+import { createClientId } from "../utils/id";
+import type {
+  ChatFeedbackRating,
+  ChatProgressStep,
+  JsonValue,
+  MeetingChatMessage,
+  PipelineTrace,
+} from "../types/meetingTypes";
 
 const FEEDBACK_ELIGIBLE_EVIDENCE_STATES = new Set([
   "grounded",
   "partial",
-  "not_enough_evidence",
+  "direct",
 ]);
 const LIVE_PIPELINE_STAGES = new Set<PipelineTrace["stages"][number]["stage"]>([
-  "request_gate", "query_interpretation", "retrieval", "evidence_validation",
-  "synthesis", "answer_verification", "output_policy", "persistence",
+  "request_gate", "agent_planning", "agent_tools", "agent_synthesis",
+  "agent_review", "citation_validation", "output_policy", "persistence",
 ]);
 
 export function createOptimisticChatMessage(role: "user" | "assistant", content: string): MeetingChatMessage {
@@ -82,23 +88,65 @@ export function completedAssistantMessageIds(messages: MeetingChatMessage[]): st
     .map((message) => message.id);
 }
 
-export function appendLivePipelineStage(trace: PipelineTrace | undefined, stage: string): PipelineTrace | undefined {
-  if (!LIVE_PIPELINE_STAGES.has(stage as PipelineTrace["stages"][number]["stage"])) return trace;
+export function appendLivePipelineStage(
+  trace: PipelineTrace | undefined,
+  stage: string,
+  details: JsonValue = { live: true },
+): PipelineTrace | undefined {
   const currentStage = stage as PipelineTrace["stages"][number]["stage"];
+  if (!LIVE_PIPELINE_STAGES.has(currentStage)) return trace;
   const stages = (trace?.stages ?? []).map((item) => item.status === "in_progress"
     ? { ...item, status: "succeeded" }
     : item);
-  if (stages.at(-1)?.stage === currentStage) return { version: 1, contract: "simple-rag.v1", stages };
+  if (stages.at(-1)?.stage === currentStage) {
+    const previous = stages.at(-1);
+    if (!previous) return trace;
+    return {
+      version: 1,
+      contract: "transcript-agent.v1",
+      stages: [
+        ...stages.slice(0, -1),
+        {
+          ...previous,
+          status: "in_progress",
+          details: mergeLiveDetails(previous.details, details),
+        },
+      ],
+    };
+  }
   return {
     version: 1,
-    contract: "simple-rag.v1",
+    contract: "transcript-agent.v1",
     stages: [...stages, {
       stage: currentStage,
       status: "in_progress",
       durationMs: 0,
       provider: null,
       model: null,
-      details: { live: true },
+      details: mergeLiveDetails({ live: true }, details),
     }],
   };
+}
+
+export function replayLivePipelineStages(
+  progress: ChatProgressStep[],
+): PipelineTrace | undefined {
+  return progress.reduce(
+    (trace, step) => appendLivePipelineStage(
+      trace,
+      step.stage,
+      step.details,
+    ),
+    undefined as PipelineTrace | undefined,
+  );
+}
+
+function mergeLiveDetails(current: JsonValue, incoming: JsonValue): JsonValue {
+  const currentRecord = isJsonRecord(current) ? current : {};
+  const incomingRecord = isJsonRecord(incoming) ? incoming : {};
+  return { ...currentRecord, ...incomingRecord, live: true };
+}
+
+function isJsonRecord(value: JsonValue): value is Record<string, JsonValue> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

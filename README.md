@@ -2,7 +2,7 @@
 
 # Omnicall
 
-Evidence-first meeting intelligence and verified conversational answers.
+Transcript-first meeting search with an agent-controlled, evidence-verified chat.
 
 ![Python](https://img.shields.io/badge/Python-FastAPI-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![React](https://img.shields.io/badge/React-Vite-61DAFB?style=for-the-badge&logo=react&logoColor=111111)
@@ -17,18 +17,22 @@ Evidence-first meeting intelligence and verified conversational answers.
 
 ## System Overview
 
-Omnicall turns meeting audio into validated transcript and intelligence records. PostgreSQL is authoritative, MinIO retains source bytes, Milvus stores derived embeddings, and the only chat path is `simple-rag.v1`.
+Omnicall turns meeting audio into an authoritative timestamped transcript. The
+Agent Transcript RAG runtime decides whether to answer directly or retrieve
+evidence through lexical, semantic, hybrid, overview, time-range, speaker, and
+neighbor-expansion tools.
 
 | Boundary | Responsibility |
 |---|---|
-| Frontend | Meeting workspace, recording/playback, citations, and `pipelineTrace v1` |
+| Frontend | Meeting workspace, recording/playback, transcript display, citations, and Agent trace |
 | Gateway | Public routing and edge concerns |
-| Backend | Authorization, APIs, turn lifecycle, validation, and durable state |
-| Worker | Retryable audio processing, extraction, validation, indexing, and chat execution |
-| PostgreSQL | Meetings, assets, transcripts, intelligence, chunks, snapshots, chat, and feedback |
+| Backend | Authorization, APIs, validation, chat lifecycle, and durable state |
+| Worker | Retryable audio processing, transcript indexing, and chat execution |
+| PostgreSQL | Meetings, assets, transcript segments/chunks/index state, chat, and feedback |
 | MinIO | Source audio and file bytes |
-| Redis | Temporary locks, task/idempotency state, and streams; no answer cache or Agent Memory |
-| Milvus | Derived vectors tied to the current retrieval generation |
+| Redis | Temporary locks, streams, and coordination |
+| RabbitMQ | Durable asynchronous task delivery |
+| Milvus | Rebuildable transcript chunk vectors |
 
 ## System Flow
 
@@ -39,25 +43,23 @@ flowchart LR
     API --> PG[(PostgreSQL)]
     API --> MQ[(RabbitMQ)]
     API --> S3[(MinIO)]
-    MQ --> W[Celery Worker]
+    MQ --> W[Processing Worker]
     W --> Audio[Preprocess / VAD / ASR / Diarization]
-    Audio --> Intel[Validated Meeting Intelligence]
-    Intel --> PG
-    Intel --> Vec[(Milvus)]
-    API --> Chat[Simple Evidence-First RAG]
-    Chat --> PG
-    Chat --> LLM[Primary LLM / Ollama fallback]
+    Audio --> Seg[Transcript segments]
+    Seg --> Chunk[Chunk + metadata]
+    Chunk --> PG
+    Chunk --> Vec[(Milvus)]
+    MQ --> CW[Chat Worker]
+    CW --> Agent[Transcript Agent]
+    Agent --> Tools[Lexical + vector + transcript tools]
+    Tools --> RRF[RRF + reranker]
+    RRF --> Verify[Answer + citation validation]
+    Verify --> PG
 ```
 
-The chat path is fixed:
-
-```text
-Request gate -> QuerySpec -> Retrieval plan -> EvidenceBundle
--> Evidence validation -> LLM synthesis -> Answer verification
--> Output policy -> Persistence
-```
-
-Successful direct and meeting answers are written by an LLM. Only clarification, `not_enough_evidence`, blocked, and error/control states use fixed responses.
+The active chat contract is `transcript-agent.v1`. JSON is used only as a
+bounded structured-output protocol between the Agent and an LLM; it is not a
+meeting intelligence store or retrieval source.
 
 ## Quick Start
 
@@ -71,9 +73,9 @@ curl http://127.0.0.1:8080/api/health
 Run verification:
 
 ```bash
-docker compose exec -T backend \
+docker compose run --rm --no-deps backend \
   python -m unittest discover -s backend/tests -p 'test_*.py'
-npm --prefix frontend test
+npm --prefix frontend test -- --run
 npm --prefix frontend run build
 docker compose config -q
 ```
@@ -93,22 +95,21 @@ docker compose config -q
 
 | Pipeline | Current flow |
 |---|---|
-| Upload | Auth -> meeting row -> MinIO asset -> RabbitMQ processing task |
-| Processing | Source audio -> preprocess/VAD -> ASR/diarization -> window extraction -> evidence validation -> whole-meeting summary -> PostgreSQL/Milvus snapshot |
-| Chat | Durable queued turn -> request guardrail -> `QuerySpec` -> deterministic retrieval -> `EvidenceBundle` -> LLM synthesis -> mandatory verification -> output guardrail -> message persistence/SSE |
-| Direct intent | Deterministic intent classification -> LLM natural-language synthesis -> output guardrail |
-| Feedback | Rating persistence only; returns `memory_status=disabled` and `cache_action=disabled` |
-| Diagnostics | Owner-visible bounded `pipelineTrace v1`; no full prompt, hidden reasoning, raw tool trace, or credentials |
+| Upload | Auth → meeting row → MinIO asset → RabbitMQ processing task |
+| Processing | Audio → preprocessing/VAD → ASR/diarization → transcript segments → chunks/metadata → embeddings → PostgreSQL/Milvus → `READY` |
+| Chat | Durable turn → input policy → Agent decision → direct response or bounded tools → synthesis/review → citation validation → output policy → persistence/SSE |
+| Retrieval | PostgreSQL lexical + Milvus vector → RRF → local reranker → bounded evidence ledger |
+| Playback | Source asset plus transcript entries from `GET /api/meetings/{meetingId}/transcript` |
+| Feedback | Rating persistence; memory and answer cache remain disabled |
 
 ## Deployment Profiles
 
 | Profile | Model strategy | Status |
 |---|---|---|
-| Local development | Ollama plus local audio/embedding/rerank models | Supported |
-| Hybrid | Private OpenAI-compatible primary with Ollama fallback | Supported |
-| Direct cutover | One Simple RAG image set, previous image digests and restore-tested PostgreSQL dump for rollback | Phase 47 acceptance in progress |
+| Endpoint-backed | OpenAI-compatible generative LLM endpoint plus local ASR, embedding, rerank, and guardrail models | Supported |
 
-There is no `legacy`, `shadow`, `canary`, or runtime pipeline-mode switch. Rollback uses previous images/git revision and the validated database backup.
+There is one processing pipeline and one chat pipeline. There is no runtime
+switch or fallback to the retired structured meeting extraction flow.
 
 ## Repository Map
 
@@ -116,13 +117,10 @@ There is no `legacy`, `shadow`, `canary`, or runtime pipeline-mode switch. Rollb
 .
 ├── backend/
 │   ├── controllers/              <- HTTP boundaries
-│   ├── repositories/             <- Data access only
-│   ├── services/
-│   │   ├── simple_rag/           <- Query, retrieval, synthesis, verification contracts
-│   │   ├── processing/           <- Audio/intelligence/index stages
-│   │   └── retrieval/            <- Chunk and search lifecycle
+│   ├── repositories/             <- Durable data access
+│   ├── services/                 <- Meeting/chat orchestration
+│   ├── transcript_rag/           <- Agent, tools, retrieval, providers, verification
 │   ├── tasks/                    <- Celery entry points
-│   ├── scripts/                  <- Safe reset/rebuild operations
 │   └── migrations/               <- Alembic schema history
 ├── frontend/src/
 │   ├── routes/                   <- Framework-native routing
@@ -131,25 +129,27 @@ There is no `legacy`, `shadow`, `canary`, or runtime pipeline-mode switch. Rollb
 ├── infras/                       <- NGINX, Prometheus, model bootstrap
 ├── docs/explanations/            <- Source-derived behavior
 ├── docs/plans/                   <- Roadmap and acceptance status
-└── docker-compose.yml            <- Local service wiring
+└── docker-compose.yml            <- Service wiring and runtime defaults
 ```
 
 ## Documentation Index
 
 | Document | Purpose |
 |---|---|
-| `docs/plans/47 - query graph discourse and evidence branch architecture.md` | Direct-cutover checklist and current acceptance status |
-| `docs/plans/0 - project overview.md` | Project-wide architecture and runtime settings |
-| `docs/explanations/backend-explanation.md` | Backend services, contracts, persistence, and security |
+| `docs/plans/51 - transcript only hard cleanup.md` | Cleanup scope and verified acceptance |
+| `docs/plans/0 - project overview.md` | Current architecture and runtime surface |
+| `docs/explanations/backend-explanation.md` | Backend APIs, persistence, Agent runtime, and security |
 | `docs/explanations/worker-explanation.md` | Processing/chat task ownership and retries |
-| `docs/explanations/infrastructure-explanation.md` | Compose settings, backup/reset/deploy/rollback |
-| `docs/explanations/frontend-explanation.md` | Feature layers and `pipelineTrace v1` viewer |
+| `docs/explanations/infrastructure-explanation.md` | Compose, settings, migration, and storage |
+| `docs/explanations/frontend-explanation.md` | Feature layers, transcript playback, chat, and traces |
 
 ## Notes On Accuracy
 
-- The Simple RAG source, settings, migration, frontend trace viewer, backup, and reset tooling are implemented.
-- The final candidate backend image passes `191/191`; focused Simple RAG/provider/retrieval tests and frontend tests/build also pass.
-- The PostgreSQL backup was restored successfully into an isolated database before reset tooling was accepted.
-- The destructive two-meeting reset, source-audio reprocessing, full live golden replay, new-image deployment, and smoke acceptance are intentionally pending until every strict gate passes.
-- The NVIDIA credential rotation is an external operational action and cannot be completed by source changes.
-- Public chat endpoints and the durable SSE/history lifecycle remain stable; diagnostics metadata changed to `pipelineTrace v1`.
+- Revision `0001_initial_schema` is the single frozen transcript-only baseline;
+  it creates only the current authoritative tables, constraints, and indexes.
+- `meeting_transcript_chunks` is the only active Milvus application collection.
+- Environments created before the baseline squash must be stamped to `0001`
+  only after their schema has been verified against the current metadata.
+- The Agent can perform multiple bounded retrieval rounds, but quality still
+  depends on transcript accuracy, model behavior, and available evidence.
+- Current verification is recorded in the Phase 51 plan.

@@ -185,7 +185,7 @@ function parseAdminOperationalLog(raw: unknown): AdminOperationalLog {
   return {
     id: requireString(raw.id, "log.id"),
     timestamp: requireString(raw.timestamp, "log.timestamp"),
-    level: level === "error" ? "error" : "info",
+    level: level === "error" || level === "warning" ? level : "info",
     flow: flow === "rag" ? "rag" : "processing",
     stage: requireString(raw.stage, "log.stage"),
     status: requireString(raw.status, "log.status"),
@@ -207,7 +207,6 @@ function parseAdminOperationalLog(raw: unknown): AdminOperationalLog {
     effectiveModel: nullableString(raw.effectiveModel, "log.effectiveModel"),
     originProvider: nullableString(raw.originProvider, "log.originProvider"),
     originModel: nullableString(raw.originModel, "log.originModel"),
-    fallbackUsed: typeof raw.fallbackUsed === "boolean" ? raw.fallbackUsed : null,
     durationMs: nullableNumber(raw.durationMs, "log.durationMs"),
     details: isRecord(raw.details) ? raw.details : {},
     errorType: nullableString(raw.errorType, "log.errorType"),

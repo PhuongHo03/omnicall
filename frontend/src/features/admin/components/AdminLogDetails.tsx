@@ -111,8 +111,7 @@ export function AdminLogDetails({ event, meetingNames }: AdminLogDetailsProps) {
               : null,
             resource: event.resource,
             operation: event.operation,
-            version: event.version,
-            fallbackUsed: event.fallbackUsed
+            version: event.version
           },
           file: event.file,
           chat: traceChatMetadata(event.chat),

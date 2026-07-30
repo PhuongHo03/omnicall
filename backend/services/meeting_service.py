@@ -13,6 +13,8 @@ from backend.dtos.meeting_dto import (
     MeetingCreateRequest,
     MeetingDetailResponse,
     MeetingResponse,
+    MeetingTranscriptEntryResponse,
+    MeetingTranscriptResponse,
 )
 from backend.models.enums import MeetingStatus
 from backend.models.meeting_models import Meeting, MeetingAsset
@@ -23,8 +25,12 @@ from backend.repositories.meeting_repository import (
     MeetingAssetRepository,
     MeetingRepository,
 )
+from backend.services.chat_availability_service import (
+    MeetingChatAvailabilityService,
+)
 from backend.services.operational_log_service import OperationalLogService
 from backend.services.processing.failure_policy import processing_failure_code
+from backend.transcript_rag.repositories.transcript_repository import TranscriptRAGRepository
 from backend.utils.exceptions import ApplicationError
 
 
@@ -51,6 +57,8 @@ class MeetingService:
         self.storage_provider = storage_provider
         self.queue_provider = queue_provider
         self.settings = settings
+        self.chat_availability = MeetingChatAvailabilityService(session, settings)
+        self.transcript_rag = TranscriptRAGRepository(session)
         self.operational_logs = operational_logs
 
     def create_meeting(self, context: CurrentUserContext, request: MeetingCreateRequest) -> MeetingResponse:
@@ -79,6 +87,30 @@ class MeetingService:
         meeting = self._get_authorized_meeting(context, meeting_id)
         latest_asset = self.assets.get_latest_for_meeting(meeting.id)
         return self._meeting_detail_response(meeting, latest_asset)
+
+    def get_transcript(
+        self,
+        context: CurrentUserContext,
+        meeting_id: str,
+    ) -> MeetingTranscriptResponse:
+        meeting = self._get_authorized_meeting(context, meeting_id)
+        segments = self.transcript_rag.list_segments(
+            meeting_id=meeting.id,
+            owner_user_id=context.user_id,
+        )
+        return MeetingTranscriptResponse(
+            meeting_id=meeting.id,
+            entries=[
+                MeetingTranscriptEntryResponse(
+                    id=segment.segment_id,
+                    speaker=segment.speaker_name,
+                    start_ms=segment.start_ms,
+                    end_ms=segment.end_ms,
+                    text=segment.text,
+                )
+                for segment in segments
+            ],
+        )
 
     def upload_asset(
         self,
@@ -284,14 +316,19 @@ class MeetingService:
         upload.file.seek(current_position)
         return size_bytes
 
-    @staticmethod
-    def _meeting_response(meeting: Meeting, latest_asset: MeetingAsset | None = None) -> MeetingResponse:
+    def _meeting_response(
+        self, meeting: Meeting, latest_asset: MeetingAsset | None = None
+    ) -> MeetingResponse:
+        chat = self.chat_availability.evaluate(meeting)
         return MeetingResponse(
             id=meeting.id,
             title=meeting.title,
             status=meeting.status,
             failure_reason=meeting.failure_reason,
             failure_code=processing_failure_code(status=meeting.status, failure_reason=meeting.failure_reason),
+            chat_available=chat.available,
+            chat_source=chat.source,
+            transcript_rag_status=chat.transcript_rag_status,
             pending_chat_status=meeting.pending_chat_status,
             created_at=meeting.created_at,
             latest_asset=MeetingService._asset_response(latest_asset) if latest_asset else None,
@@ -299,17 +336,21 @@ class MeetingService:
             retry_allowed=meeting.status == MeetingStatus.FAILED,
         )
 
-    @staticmethod
     def _meeting_detail_response(
+        self,
         meeting: Meeting,
         latest_asset: MeetingAsset | None,
     ) -> MeetingDetailResponse:
+        chat = self.chat_availability.evaluate(meeting)
         return MeetingDetailResponse(
             id=meeting.id,
             title=meeting.title,
             status=meeting.status,
             failure_reason=meeting.failure_reason,
             failure_code=processing_failure_code(status=meeting.status, failure_reason=meeting.failure_reason),
+            chat_available=chat.available,
+            chat_source=chat.source,
+            transcript_rag_status=chat.transcript_rag_status,
             pending_chat_status=meeting.pending_chat_status,
             created_at=meeting.created_at,
             updated_at=meeting.updated_at,

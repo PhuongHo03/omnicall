@@ -5,7 +5,7 @@ import { useAutoScroll } from "../hooks/useAutoScroll";
 import { useFormattedTypewriter } from "../hooks/useFormattedTypewriter";
 import { isFeedbackEligibleMessage, toggledFeedbackSelection } from "../states/chatState";
 import type { ChatFeedbackSelection, MeetingChatCitation, MeetingChatMessage } from "../types/meetingTypes";
-import { formatCitationKind, formatRange, formatSectionType } from "../utils/citationFormatters";
+import { formatRange } from "../utils/citationFormatters";
 import { PipelineTraceViewer } from "./PipelineTraceViewer";
 
 type ChatMessageBubbleProps = {
@@ -156,10 +156,9 @@ function CitationCard({ citation, onCitationClick }: { citation: MeetingChatCita
   return (
     <div className="citation-card">
       <div className="citation-card__topline">
-        <strong>{formatSectionType(citation.sectionType)}</strong>
-        <span>{formatCitationKind(citation)}</span>
+        <strong>Transcript</strong>
+        <span>{formatRange(citation.startMs, citation.endMs)}</span>
       </div>
-      <span>{citation.jsonPointer}</span>
       <p>{citation.quote}</p>
       {canSeek ? (
         <button className="citation-card__playback" type="button" onClick={() => onCitationClick(citation)}>

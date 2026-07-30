@@ -1,7 +1,6 @@
 """Contracts and request configuration shared by LLM adapters."""
 
 from dataclasses import dataclass
-from threading import Lock
 from typing import Any, Protocol
 
 
@@ -30,31 +29,6 @@ class LLMProvider(Protocol):
 
 
 @dataclass(frozen=True)
-class LLMExecutionSnapshot:
-    provider_name: str
-    model_name: str
-    fallback_used: bool = False
-    primary_error_type: str | None = None
-    primary_error_message: str | None = None
-
-
-class LLMExecutionTracker:
-    """Thread-safe request provenance visible before a provider call ends."""
-
-    def __init__(self) -> None:
-        self._lock = Lock()
-        self._snapshot: LLMExecutionSnapshot | None = None
-
-    def record(self, snapshot: LLMExecutionSnapshot) -> None:
-        with self._lock:
-            self._snapshot = snapshot
-
-    def snapshot(self) -> LLMExecutionSnapshot | None:
-        with self._lock:
-            return self._snapshot
-
-
-@dataclass(frozen=True)
 class LLMRequestConfig:
     base_url: str
     model: str
@@ -65,3 +39,22 @@ class LLMRequestConfig:
     context_length: int | None = None
     max_output_tokens: int | None = None
     reasoning_mode: str = "disabled"
+    supports_reasoning_control: bool = False
+
+
+@dataclass(frozen=True)
+class LLMProviderProfile:
+    profile_id: str
+    kind: str
+    base_url: str
+    model: str
+    compatibility: str
+    api_key_env: str
+    context_capacity: int
+    output_capacity: int
+    request_timeout_cap_seconds: float
+    max_retries: int
+    retry_backoff_seconds: float
+    concurrency: int
+    supports_reasoning_control: bool
+    profile_digest: str

@@ -33,10 +33,6 @@ export function isProcessingMeeting(meeting: Meeting | null): boolean {
   return meeting?.status === "QUEUED" || meeting?.status === "PROCESSING";
 }
 
-export function isAudioAsset(asset: MeetingAsset | null): boolean {
-  return asset?.contentType.startsWith("audio/") === true;
-}
-
 export function isPlayableAsset(asset: MeetingAsset | null): boolean {
   return asset?.contentType.startsWith("audio/") === true || asset?.contentType.startsWith("video/") === true;
 }

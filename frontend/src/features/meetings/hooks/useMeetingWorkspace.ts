@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   askMeetingChat,
@@ -17,9 +17,9 @@ import type {
   Meeting,
   MeetingAsset,
   MeetingChatMessage,
-  MeetingIntelligenceResult,
+  TranscriptEntry,
 } from "../types/meetingTypes";
-import { createClientId } from "../../../shared/utils/id";
+import { createClientId } from "../utils/id";
 import {
   isProcessableMeeting,
   isUploadableMeeting,
@@ -34,8 +34,7 @@ import { useMeetingChatWatch } from "./useMeetingChatWatch";
 import { useMeetingRecording } from "./useMeetingRecording";
 import { useMeetingSelection } from "./useMeetingSelection";
 import { useMeetingStatusSync } from "./useMeetingStatusSync";
-import { extractTranscriptEntries } from "../utils/meetingTranscript";
-import { downloadBlob } from "../../../shared/utils/browserDownload";
+import { downloadBlob } from "../utils/browserDownload";
 import { useToast } from "../../../shared/layouts/ToastContext";
 
 function requestKey(prefix: string) {
@@ -60,7 +59,7 @@ export function useMeetingWorkspace(
 ) {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [lastAsset, setLastAsset] = useState<MeetingAsset | null>(null);
-  const [intelligenceResult, setIntelligenceResult] = useState<MeetingIntelligenceResult | null>(null);
+  const [transcriptEntries, setTranscriptEntries] = useState<TranscriptEntry[]>([]);
   const [chatQuestion, setChatQuestion] = useState("");
   const [chatMessages, setChatMessages] = useState<MeetingChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -143,7 +142,7 @@ export function useMeetingWorkspace(
     setChatQuestion("");
     setChatMessages([]);
     setLastAsset(null);
-    setIntelligenceResult(null);
+    setTranscriptEntries([]);
   }, [selectedMeetingId, stopChatWatch]);
 
   const checkPendingAnswer = useCallback(async (
@@ -185,7 +184,7 @@ export function useMeetingWorkspace(
     selectedMeeting,
     setChatMessages,
     setHasLoadedMeetings,
-    setIntelligenceResult,
+    setTranscriptEntries,
     setLastAsset,
     setMeetings,
     token,
@@ -201,7 +200,7 @@ export function useMeetingWorkspace(
       setMeetings((current) => [created, ...current]);
       selectMeeting(created.id);
       setLastAsset(null);
-      setIntelligenceResult(null);
+      setTranscriptEntries([]);
       showNotice("Meeting created.");
     });
   }, [run, selectMeeting, showError, showNotice, token]);
@@ -319,8 +318,8 @@ export function useMeetingWorkspace(
       showError("Select a meeting first.");
       return;
     }
-    if (selectedMeeting.status !== "READY") {
-      showError("Meeting must be ready before chat is available.");
+    if (!selectedMeeting.chatAvailable) {
+      showError("Transcript must be ready before chat is available.");
       return;
     }
     const question = chatQuestion.trim();
@@ -396,12 +395,10 @@ export function useMeetingWorkspace(
       setMeetings((current) => current.filter((item) => item.id !== selectedMeeting.id));
       selectMeeting(null);
       setLastAsset(null);
-      setIntelligenceResult(null);
+      setTranscriptEntries([]);
       showNotice("Meeting session deleted.");
     });
   }, [run, selectMeeting, selectedMeeting, showError, showNotice, token]);
-
-  const transcriptEntries = useMemo(() => extractTranscriptEntries(intelligenceResult), [intelligenceResult]);
 
   const downloadAsset = useCallback(() => {
     if (!selectedMeeting || !lastAsset) return;
@@ -426,7 +423,6 @@ export function useMeetingWorkspace(
     chatMessages,
     chatQuestion,
     hasLockedAsset,
-    intelligenceResult,
     isLoading,
     isOperationLocked,
     isRecording: recording.isRecording,

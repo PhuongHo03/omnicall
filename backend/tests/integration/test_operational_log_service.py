@@ -103,6 +103,24 @@ class OperationalLogServiceTestCase(unittest.TestCase):
 
         self.assertEqual(self.provider.events, [])
 
+    def test_warning_level_is_retained_and_filterable(self) -> None:
+        self.service.emit(
+            level="warning",
+            flow="rag",
+            stage="request_gate",
+            status="blocked",
+            message="Input policy blocked the request.",
+            provider="rule-based",
+            model="injection-pattern",
+        )
+
+        warnings = self.service.tail(limit=100, level="warning")
+
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0]["executorType"], "rule")
+        self.assertEqual(warnings[0]["resource"], "injection-pattern")
+        self.assertIsNone(warnings[0]["model"])
+
     def test_vector_and_rule_resources_are_not_reported_as_models(self) -> None:
         self.service.emit(
             level="info",
@@ -111,11 +129,11 @@ class OperationalLogServiceTestCase(unittest.TestCase):
             status="succeeded",
             message="Vector index updated.",
             provider="milvus-rest",
-            model="meeting_chunks",
+            model="meeting_transcript_chunks",
         )
         vector = self.service.tail(limit=1)[0]
         self.assertEqual(vector["executorType"], "vector_store")
-        self.assertEqual(vector["resource"], "meeting_chunks")
+        self.assertEqual(vector["resource"], "meeting_transcript_chunks")
         self.assertIsNone(vector["model"])
 
         self.service.emit(
@@ -149,6 +167,77 @@ class OperationalLogServiceTestCase(unittest.TestCase):
         self.assertEqual(event["effectiveProvider"], "redis")
         self.assertEqual(event["originProvider"], "openai-compatible")
         self.assertEqual(event["originModel"], "answer-model")
+
+    def test_agent_model_stages_keep_models_out_of_version(self) -> None:
+        self.service.emit(
+            level="info",
+            flow="rag",
+            stage="agent_synthesis",
+            status="succeeded",
+            message="Answer synthesized.",
+            provider="openai-compatible",
+            model="Qwen/Qwen3.6-35B-A3B",
+            executor_type="pipeline",
+        )
+        event = self.service.tail(limit=1)[0]
+
+        self.assertEqual(event["executorType"], "llm")
+        self.assertEqual(event["effectiveProvider"], "openai-compatible")
+        self.assertEqual(event["effectiveModel"], "Qwen/Qwen3.6-35B-A3B")
+        self.assertIsNone(event["version"])
+
+    def test_retained_pipeline_event_repairs_model_from_legacy_version(self) -> None:
+        self.provider.events.insert(
+            0,
+            {
+                "id": "legacy-1",
+                "timestamp": "2026-07-30T00:00:00+00:00",
+                "level": "info",
+                "flow": "rag",
+                "stage": "output_policy",
+                "status": "succeeded",
+                "message": "Output policy succeeded.",
+                "provider": "ollama-guardrail",
+                "model": None,
+                "executorType": "pipeline",
+                "version": "llama-guard3:1b",
+            },
+        )
+
+        event = self.service.tail(limit=1)[0]
+
+        self.assertEqual(event["executorType"], "guardrail")
+        self.assertEqual(event["model"], "llama-guard3:1b")
+        self.assertIsNone(event["version"])
+
+    def test_nested_tool_provenance_is_not_depth_truncated(self) -> None:
+        self.service.emit(
+            level="info",
+            flow="rag",
+            stage="agent_tools",
+            status="succeeded",
+            message="Tools completed.",
+            executor_type="tool",
+            details={
+                "executions": [
+                    {
+                        "tool": "hybrid_search",
+                        "details": {
+                            "rerank": {
+                                "provider": "local-model-rerank",
+                                "model": "bge-reranker-v2-m3",
+                            }
+                        },
+                    }
+                ]
+            },
+        )
+
+        event = self.service.tail(limit=1)[0]
+        rerank = event["details"]["executions"][0]["details"]["rerank"]
+
+        self.assertEqual(rerank["provider"], "local-model-rerank")
+        self.assertEqual(rerank["model"], "bge-reranker-v2-m3")
 
     def test_clear_by_meeting_removes_only_matching_events(self) -> None:
         for meeting_id in ("meeting-a", "meeting-b"):

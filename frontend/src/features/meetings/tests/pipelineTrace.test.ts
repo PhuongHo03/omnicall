@@ -1,41 +1,105 @@
 import { describe, expect, it } from "vitest";
 
 import { parseMeetingChatHistory } from "../dtos/meetingDtos";
-import { appendLivePipelineStage } from "../states/chatState";
+import {
+  appendLivePipelineStage,
+  replayLivePipelineStages,
+} from "../states/chatState";
 
-describe("pipelineTrace v1", () => {
-  it("parses Simple RAG stages and ignores legacy agent traces", () => {
+describe("Transcript Agent pipeline trace", () => {
+  it("parses Transcript Agent stages and answer quality", () => {
     const history = parseMeetingChatHistory({
       meeting_id: "meeting-1",
       title: "Meeting",
       messages: [{
-        id: "message-1", role: "assistant", content: "Answer",
+        id: "message-agent", role: "assistant", content: "Câu trả lời",
         retrieved_chunk_ids: [], citations: [], feedback_rating: null,
-        feedback_revision: null, created_at: "2026-07-22T00:00:00Z",
+        feedback_revision: null, created_at: "2026-07-30T00:00:00Z",
         metadata: {
-          evidenceState: "direct", answerOriginKind: "llm_synthesis",
-          agentFlow: { version: 1 }, agentRawFlow: { version: 1 },
+          evidenceState: "grounded",
+          answerOriginKind: "llm_synthesis",
+          answerQuality: "accepted",
           pipelineTrace: {
-            version: 1, contract: "simple-rag.v1",
-            stages: [{ stage: "synthesis", status: "succeeded", durationMs: 12, provider: "endpoint", model: "qwen", details: { attempts: 1 } }],
+            version: 1,
+            contract: "transcript-agent.v1",
+            stages: [
+              {
+                stage: "agent_planning",
+                status: "succeeded",
+                durationMs: 10,
+                provider: "endpoint",
+                model: "qwen",
+                details: { responseLanguage: "vi" },
+              },
+              {
+                stage: "agent_review",
+                status: "accept",
+                durationMs: 5,
+                provider: "endpoint",
+                model: "qwen",
+                details: { action: "accept" },
+              },
+            ],
           },
         },
       }],
     });
-    expect(history.messages[0].metadata.pipelineTrace?.stages[0].stage).toBe("synthesis");
-    expect("agentFlow" in history.messages[0].metadata).toBe(false);
-    expect("agentRawFlow" in history.messages[0].metadata).toBe(false);
+
+    expect(history.messages[0].metadata.answerQuality).toBe("accepted");
+    expect(history.messages[0].metadata.pipelineTrace?.contract).toBe("transcript-agent.v1");
+    expect(history.messages[0].metadata.pipelineTrace?.stages[1].stage).toBe("agent_review");
   });
 
   it("builds an in-progress trace from live SSE stages and ignores queued", () => {
     const requestGate = appendLivePipelineStage(undefined, "request_gate");
-    const retrieval = appendLivePipelineStage(requestGate, "retrieval");
-    const ignored = appendLivePipelineStage(retrieval, "queued");
+    const planning = appendLivePipelineStage(requestGate, "agent_planning");
+    const retrieval = appendLivePipelineStage(planning, "agent_tools", {
+      round: 1,
+      tools: ["hybrid_search"],
+    });
+    const retrievalUpdate = appendLivePipelineStage(retrieval, "agent_tools", {
+      round: 1,
+      tools: ["hybrid_search"],
+      executedCallCount: 1,
+    });
+    const ignored = appendLivePipelineStage(retrievalUpdate, "queued");
 
-    expect(retrieval?.stages).toMatchObject([
+    expect(retrievalUpdate?.stages).toMatchObject([
       { stage: "request_gate", status: "succeeded" },
-      { stage: "retrieval", status: "in_progress" },
+      { stage: "agent_planning", status: "succeeded" },
+      {
+        stage: "agent_tools",
+        status: "in_progress",
+        details: {
+          round: 1,
+          tools: ["hybrid_search"],
+          executedCallCount: 1,
+          live: true,
+        },
+      },
     ]);
-    expect(ignored).toEqual(retrieval);
+    expect(ignored).toEqual(retrievalUpdate);
+  });
+
+  it("rebuilds the complete live timeline from a reconnect snapshot", () => {
+    const trace = replayLivePipelineStages([
+      { stage: "request_gate", message: "Kiểm tra" },
+      { stage: "agent_planning", message: "Lập kế hoạch" },
+      {
+        stage: "agent_tools",
+        message: "Tìm bằng chứng",
+        details: { round: 1, tools: ["hybrid_search"] },
+      },
+    ]);
+
+    expect(trace?.stages).toMatchObject([
+      { stage: "request_gate", status: "succeeded" },
+      { stage: "agent_planning", status: "succeeded" },
+      {
+        stage: "agent_tools",
+        status: "in_progress",
+        details: { round: 1, tools: ["hybrid_search"], live: true },
+      },
+    ]);
   });
 });

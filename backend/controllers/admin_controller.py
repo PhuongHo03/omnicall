@@ -15,9 +15,8 @@ from backend.dtos.admin_dto import (
 )
 from backend.dtos.error_dto import DeleteResponse
 from backend.providers.storage_provider import ObjectStorageProvider, get_object_storage_provider
-from backend.repositories.auth_repository import AuditEventRepository
 from backend.services.admin_account_service import AdminAccountService
-from backend.services.admin_metrics_service import AdminMetricsService, get_admin_metrics_service
+from backend.services.admin_metrics_service import AdminMetricsService
 from backend.services.admin_operational_log_service import AdminOperationalLogService
 from backend.services.operational_log_service import OperationalLogService, get_operational_log_service
 
@@ -39,21 +38,18 @@ def get_admin_operational_log_service(
     return AdminOperationalLogService(session, operational_logs)
 
 
+def get_admin_metrics_service(
+    session: Session = Depends(get_db_session),
+) -> AdminMetricsService:
+    return AdminMetricsService(session=session)
+
+
 @router.get("/metrics", response_model=AdminMetricsResponse)
 def read_admin_metrics(
     context: CurrentUserContext = Depends(require_admin_context),
     service: AdminMetricsService = Depends(get_admin_metrics_service),
-    session: Session = Depends(get_db_session),
 ) -> AdminMetricsResponse:
-    response = service.get_metrics()
-    AuditEventRepository(session).create(
-        event_type="admin.metrics.access",
-        outcome="success",
-        user_id=context.user_id,
-        resource_type="admin_metrics",
-    )
-    session.commit()
-    return response
+    return service.get_metrics(user_id=context.user_id)
 
 
 @router.get("/accounts", response_model=AdminAccountListResponse)
@@ -95,7 +91,7 @@ def list_meeting_logs(
 def read_operational_logs(
     limit: int = Query(default=get_settings().operational_log_default_tail, ge=1, le=1000),
     flow: str | None = Query(default=None, pattern="^(processing|rag)$"),
-    level: str | None = Query(default=None, pattern="^(info|error)$"),
+    level: str | None = Query(default=None, pattern="^(info|warning|error)$"),
     search: str | None = Query(default=None, max_length=200),
     meeting_id: str | None = Query(default=None, max_length=200),
     _: CurrentUserContext = Depends(require_admin_context),

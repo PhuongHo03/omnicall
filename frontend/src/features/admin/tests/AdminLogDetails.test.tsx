@@ -39,7 +39,6 @@ describe("AdminLogDetails", () => {
       effectiveModel: null,
       originProvider: null,
       originModel: null,
-      fallbackUsed: false,
       durationMs: null,
       details: {},
       errorType: null,

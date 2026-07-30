@@ -3,7 +3,6 @@ import { EmptyState } from "../../../shared/components/EmptyState";
 
 import { useSidebarSlot } from "../../../shared/layouts/SidebarContext";
 import { PlaybackDrawer } from "../components/PlaybackDrawer";
-import { ResultDrawer } from "../components/ResultDrawer";
 import { MeetingActionPanel } from "../components/MeetingActionPanel";
 import { MeetingChatPanel } from "../components/MeetingChatPanel";
 import { MeetingList } from "../components/MeetingList";
@@ -33,10 +32,6 @@ export function MeetingsScreen({
     onSelectedMeetingChange
   );
 
-  const [isResultDrawerOpen, setIsResultDrawerOpen] = useState(false);
-  const openResultDrawer = useCallback(() => setIsResultDrawerOpen(true), []);
-  const closeResultDrawer = useCallback(() => setIsResultDrawerOpen(false), []);
-
   const [isPlaybackDrawerOpen, setIsPlaybackDrawerOpen] = useState(false);
   const [seekRequest, setSeekRequest] = useState<PlaybackSeekRequest | null>(null);
   const openPlaybackDrawer = useCallback(() => setIsPlaybackDrawerOpen(true), []);
@@ -64,7 +59,6 @@ export function MeetingsScreen({
 
   useEffect(() => {
     setIsPlaybackDrawerOpen(false);
-    setIsResultDrawerOpen(false);
     setSeekRequest(null);
   }, [workspace.selectedMeetingId]);
 
@@ -103,7 +97,8 @@ export function MeetingsScreen({
     );
   }
 
-  const meetingStatus = workspace.selectedMeeting.status;
+  const selectedMeeting = workspace.selectedMeeting;
+  const meetingStatus = selectedMeeting.status;
   const isUploading = workspace.uploadProgress !== null;
   const showProcessingProgress = meetingStatus === "QUEUED" || meetingStatus === "PROCESSING";
 
@@ -120,7 +115,7 @@ export function MeetingsScreen({
         />
       );
     }
-    if (meetingStatus === "READY") {
+    if (selectedMeeting.chatAvailable) {
       return (
         <MeetingChatPanel
           disabled={workspace.isLoading}
@@ -175,7 +170,6 @@ export function MeetingsScreen({
         <MeetingActionPanel
           canProcess={workspace.canProcess}
           canUpload={workspace.canUpload}
-          canViewResult={workspace.selectedMeeting.status === "READY" && workspace.intelligenceResult !== null}
           hasAsset={workspace.lastAsset !== null}
           isProcessing={workspace.isLoading}
           isRefreshingStatus={false}
@@ -192,16 +186,10 @@ export function MeetingsScreen({
           onRenameMeeting={workspace.renameSelectedMeeting}
           onStartRecording={workspace.startRecording}
           onStopRecording={workspace.stopRecording}
-          onViewResult={openResultDrawer}
         />
 
         {renderMeetingState()}
 
-        <ResultDrawer
-          isOpen={isResultDrawerOpen}
-          result={workspace.intelligenceResult}
-          onClose={closeResultDrawer}
-        />
         <PlaybackDrawer
           key={`${workspace.selectedMeetingId ?? "none"}:${workspace.lastAsset?.id ?? "none"}`}
           isOpen={isPlaybackDrawerOpen}

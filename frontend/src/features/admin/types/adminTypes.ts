@@ -54,7 +54,7 @@ export type AdminAccountList = {
   items: AdminAccount[];
 };
 
-export type AdminLogLevel = "info" | "error";
+export type AdminLogLevel = "info" | "warning" | "error";
 export type AdminLogFlow = "processing" | "rag";
 
 export type AdminOperationalLog = {
@@ -82,7 +82,6 @@ export type AdminOperationalLog = {
   effectiveModel: string | null;
   originProvider: string | null;
   originModel: string | null;
-  fallbackUsed: boolean | null;
   durationMs: number | null;
   details: Record<string, unknown>;
   errorType: string | null;

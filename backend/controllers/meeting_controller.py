@@ -20,6 +20,7 @@ from backend.dtos.meeting_dto import (
     MeetingDetailResponse,
     MeetingListResponse,
     MeetingResponse,
+    MeetingTranscriptResponse,
     MeetingUpdateRequest,
 )
 from backend.dtos.error_dto import DeleteResponse
@@ -28,12 +29,14 @@ from backend.providers.chat_event_provider import ChatEventProvider, get_chat_ev
 from backend.providers.lock_provider import RedisLockProvider, get_redis_lock_provider
 from backend.providers.queue_provider import ProcessingQueueProvider, get_processing_queue_provider
 from backend.providers.storage_provider import ObjectStorageProvider, get_object_storage_provider
-from backend.providers.vector_provider import VectorProvider, get_vector_provider
 from backend.services.chat_service import MeetingChatService
 from backend.services.admin_meeting_service import AdminMeetingService
-from backend.services.intelligence_service import IntelligenceService
 from backend.services.meeting_service import MeetingService
 from backend.services.operational_log_service import OperationalLogService, get_operational_log_service
+from backend.transcript_rag.providers.vector_provider import (
+    TranscriptVectorProvider,
+    get_transcript_vector_provider,
+)
 from backend.utils.exceptions import ApplicationError
 
 router = APIRouter(prefix="/meetings", tags=["meetings"])
@@ -54,10 +57,6 @@ def get_meeting_service(
     )
 
 
-def get_intelligence_service(session: Session = Depends(get_db_session)) -> IntelligenceService:
-    return IntelligenceService(session)
-
-
 def get_chat_service(
     session: Session = Depends(get_db_session),
     operational_logs: OperationalLogService = Depends(get_operational_log_service),
@@ -72,7 +71,9 @@ def _get_chat_event_provider() -> ChatEventProvider:
 def get_meeting_deletion_service(
     session: Session = Depends(get_db_session),
     storage_provider: ObjectStorageProvider = Depends(get_object_storage_provider),
-    vector_provider: VectorProvider = Depends(get_vector_provider),
+    transcript_vector_provider: TranscriptVectorProvider = Depends(
+        get_transcript_vector_provider
+    ),
     lock_provider: RedisLockProvider = Depends(get_redis_lock_provider),
     queue_provider: ProcessingQueueProvider = Depends(get_processing_queue_provider),
     cache_provider: JsonCacheProvider = Depends(get_json_cache_provider),
@@ -81,7 +82,7 @@ def get_meeting_deletion_service(
     return AdminMeetingService(
         session,
         storage_provider,
-        vector_provider=vector_provider,
+        transcript_vector_provider=transcript_vector_provider,
         lock_provider=lock_provider,
         queue_provider=queue_provider,
         cache_provider=cache_provider,
@@ -122,6 +123,15 @@ def get_meeting(
     meeting_service: MeetingService = Depends(get_meeting_service),
 ) -> MeetingDetailResponse:
     return meeting_service.get_meeting(context, meeting_id)
+
+
+@router.get("/{meeting_id}/transcript", response_model=MeetingTranscriptResponse)
+def get_meeting_transcript(
+    meeting_id: str,
+    context: CurrentUserContext = Depends(get_current_context),
+    meeting_service: MeetingService = Depends(get_meeting_service),
+) -> MeetingTranscriptResponse:
+    return meeting_service.get_transcript(context, meeting_id)
 
 
 @router.patch("/{meeting_id}", response_model=MeetingResponse)
@@ -179,15 +189,6 @@ def get_meeting_asset_content(
         media_type=asset_content.content_type,
         headers={"Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}"},
     )
-
-
-@router.get("/{meeting_id}/intelligence-result")
-def get_meeting_intelligence_result(
-    meeting_id: str,
-    context: CurrentUserContext = Depends(get_current_context),
-    intelligence_service: IntelligenceService = Depends(get_intelligence_service),
-) -> dict:
-    return intelligence_service.get_result(context, meeting_id)
 
 
 @router.post("/{meeting_id}/chat", response_model=MeetingChatAcceptedResponse)

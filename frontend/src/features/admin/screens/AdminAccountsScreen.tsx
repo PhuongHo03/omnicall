@@ -1,5 +1,5 @@
 import { AdminNavbar } from "../components/AdminNavbar";
-import { PageHeader } from "../../../shared/components/PageHeader";
+import { PageHeader } from "../components/PageHeader";
 import { AdminAccountsTable } from "../components/AdminAccountsTable";
 import { useAdminAccounts } from "../hooks/useAdminAccounts";
 

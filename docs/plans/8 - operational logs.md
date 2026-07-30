@@ -31,7 +31,7 @@
 - [x] Emit transcription, audio preprocessing, VAD, ASR, and diarization events.
 - [x] Resolve the transcription route before the start event so provider/model context points at text extraction or ASR instead of a router placeholder.
 - [x] Emit transcript guardrail and LLM analysis events. *(Transcript guardrail emission removed later in Phase 13)*
-- [x] Record primary LLM failure and effective Ollama fallback provider/model when fallback occurs.
+- [x] Record LLM provider/model execution and failures. *(Model-fallback provenance was removed with the local generative LLM in Phase 51.)*
 - [x] Emit processed JSON validation/persistence, embedding, Milvus upsert, result, and safe failure events.
 
 ### RAG Instrumentation

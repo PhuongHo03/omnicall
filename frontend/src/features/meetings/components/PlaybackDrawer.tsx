@@ -1,4 +1,4 @@
-import { Drawer } from "../../../shared/components/Drawer";
+import { Drawer } from "./Drawer";
 import { AssetPlaybackPanel } from "./AssetPlaybackPanel";
 import type { MeetingAsset, PlaybackSeekRequest, TranscriptEntry } from "../types/meetingTypes";
 

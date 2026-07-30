@@ -1,4 +1,4 @@
-import { Braces, Check, Mic, Pause, Pencil, Play, RefreshCw, RotateCcw, Trash2, Upload, Volume2, X } from "lucide-react";
+import { Check, Mic, Pause, Pencil, Play, RefreshCw, RotateCcw, Trash2, Upload, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
@@ -10,7 +10,6 @@ import { StatusPill } from "./StatusPill";
 type MeetingActionPanelProps = {
   canProcess: boolean;
   canUpload: boolean;
-  canViewResult: boolean;
   hasAsset: boolean;
   isProcessing?: boolean;
   isRefreshingStatus?: boolean;
@@ -27,13 +26,11 @@ type MeetingActionPanelProps = {
   onStartRecording: () => void;
   onStopRecording: () => void;
   onOpenPlayback: () => void;
-  onViewResult: () => void;
 };
 
 export function MeetingActionPanel({
   canProcess,
   canUpload,
-  canViewResult,
   hasAsset,
   isProcessing,
   isRefreshingStatus,
@@ -49,8 +46,7 @@ export function MeetingActionPanel({
   onStartRecording,
   onStopRecording,
   onOpenPlayback,
-  selectedMeeting,
-  onViewResult
+  selectedMeeting
 }: MeetingActionPanelProps) {
   const canAct = Boolean(selectedMeeting);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -59,6 +55,7 @@ export function MeetingActionPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isRetryAction = selectedMeeting?.status === "FAILED" || selectedMeeting?.retryAllowed === true;
   const isDraft = selectedMeeting?.status === "DRAFT";
+  const showProcessAction = selectedMeeting?.status !== "READY";
   const isProcessingLocked = selectedMeeting?.status === "QUEUED" || selectedMeeting?.status === "PROCESSING";
   const canSaveTitle =
     Boolean(selectedMeeting) && draftTitle.trim().length > 0 && draftTitle.trim() !== selectedMeeting?.title.trim();
@@ -115,9 +112,7 @@ export function MeetingActionPanel({
               <input ref={fileInputRef} type="file" hidden accept="audio/*,video/mp4,video/webm" onChange={(event) => { const file = event.target.files?.[0]; if (file) { onFileUpload(file); event.target.value = ""; } }} />
               <IconButton icon={isRecording ? <Pause size={16} /> : <Mic size={16} />} label={isRecording ? "Stop" : recordingPhase === "idle" ? "Record" : "Recording busy"} disabled={isRecording ? false : !canUpload || isOperationLocked} onClick={isRecording ? onStopRecording : onStartRecording} variant={isRecording ? "danger" : "primary"} />
             </>
-          ) : canViewResult ? (
-            <IconButton icon={<Braces size={16} />} label="Result" disabled={!canAct} onClick={onViewResult} variant="primary" />
-          ) : (
+          ) : showProcessAction ? (
             <IconButton
               icon={isRetryAction ? <RotateCcw size={16} /> : <Play size={16} />}
               label={isProcessingLocked ? "Processing" : isRetryAction ? "Retry" : "Process"}
@@ -134,7 +129,7 @@ export function MeetingActionPanel({
               onClick={onProcess}
               variant="primary"
             />
-          )}
+          ) : null}
           {hasAsset && (
             <IconButton icon={<Volume2 size={16} />} label="Playback" disabled={!canAct} onClick={onOpenPlayback} variant="primary" />
           )}

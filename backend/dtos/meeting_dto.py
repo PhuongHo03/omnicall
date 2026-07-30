@@ -21,6 +21,9 @@ class MeetingResponse(BaseModel):
     status: MeetingStatus
     failure_reason: str | None
     failure_code: str | None = None
+    chat_available: bool = False
+    chat_source: Literal["transcript_rag"] | None = None
+    transcript_rag_status: str | None = None
     pending_chat_status: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -46,11 +49,21 @@ class MeetingAssetResponse(BaseModel):
     created_at: datetime
 
 
+class MeetingTranscriptEntryResponse(BaseModel):
+    id: str
+    speaker: str
+    start_ms: int | None
+    end_ms: int | None
+    text: str
+
+
+class MeetingTranscriptResponse(BaseModel):
+    meeting_id: str
+    entries: list[MeetingTranscriptEntryResponse]
+
+
 class MeetingChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
-    # BCP 47 client locale, e.g. vi-VN. The backend falls back to its
-    # deployment default when an older/non-browser client omits it.
-    language: str | None = Field(default=None, max_length=35)
 
 
 class MeetingChatFeedbackRequest(BaseModel):
@@ -69,9 +82,6 @@ class MeetingChatFeedbackResponse(BaseModel):
 class MeetingChatCitationResponse(BaseModel):
     citation_id: str
     chunk_id: str
-    source_type: str
-    section_type: str
-    json_pointer: str
     segment_ids: list[str]
     start_ms: int | None
     end_ms: int | None
@@ -88,23 +98,6 @@ class MeetingChatMessageResponse(BaseModel):
     feedback_rating: Literal["up", "down"] | None = None
     feedback_revision: int | None = None
     created_at: datetime
-
-
-class AgentToolCallResponse(BaseModel):
-    """Response schema for a single agent tool call."""
-    tool: str
-    arguments: dict = Field(default_factory=dict)
-    result_count: int = 0
-
-
-class MeetingChatResponse(BaseModel):
-    answer: str
-    evidence_state: str
-    citations: list[MeetingChatCitationResponse]
-    message: MeetingChatMessageResponse
-    # Agent metadata (optional for backward compatibility)
-    iterations: int | None = None
-    toolCalls: list[AgentToolCallResponse] | None = None
 
 
 class MeetingChatAcceptedResponse(BaseModel):

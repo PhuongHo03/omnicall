@@ -24,7 +24,7 @@
 - [x] Record README style guide as the required future README convention.
 - [x] Define MVP product flows, domain concepts, pipeline, API surface, and open product decisions.
 - [x] Clarify that a complete processed transcript JSON is the chatbot's primary knowledge base.
-- [x] Define model provider priority: API/private endpoint first, Ollama local fallback for LLM.
+- [x] Define the initial model-provider strategy. *(Superseded in Phase 51 by a single generative LLM endpoint.)*
 - [x] Create canonical `docs/plans/` roadmap files.
 - [x] Create source-derived explanation docs under `docs/explanations/`.
 - [x] Convert `docs/PROJECT_PLAN.md` into a planning index.

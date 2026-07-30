@@ -41,6 +41,8 @@ logs/
 *.pid
 *.sqlite
 *.sqlite3
+/artifacts/
+/backups/
 
 # OS / editor
 .DS_Store

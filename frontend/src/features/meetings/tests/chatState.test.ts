@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isFeedbackEligibleMessage,
   mergeChatHistory,
   restoreRejectedChatQuestion,
   toggledFeedbackSelection,
@@ -35,6 +36,16 @@ describe("chat state transitions", () => {
   it("toggles an active feedback rating back to neutral", () => {
     expect(toggledFeedbackSelection("up", "up")).toBe("neutral");
     expect(toggledFeedbackSelection("down", "up")).toBe("up");
+  });
+
+  it("matches backend feedback eligibility for direct and insufficient answers", () => {
+    const direct = message(null, 0);
+    direct.metadata.evidenceState = "direct";
+    expect(isFeedbackEligibleMessage(direct)).toBe(true);
+
+    const insufficient = message(null, 0);
+    insufficient.metadata.evidenceState = "not_enough_evidence";
+    expect(isFeedbackEligibleMessage(insufficient)).toBe(false);
   });
 
   it("preserves pending feedback and the highest revision against stale history", () => {

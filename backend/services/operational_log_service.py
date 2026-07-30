@@ -11,7 +11,7 @@ from backend.providers.operational_log_provider import (
 
 logger = logging.getLogger(__name__)
 
-_LEVELS = {"info", "error"}
+_LEVELS = {"info", "warning", "error"}
 _FLOWS = {"processing", "rag"}
 _MAX_STRING_LENGTH = 1000
 _MAX_LIST_ITEMS = 30
@@ -20,6 +20,7 @@ _MAX_DICT_ITEMS = 50
 _EXECUTOR_TYPES = {
     "llm", "embedding", "vector_store", "guardrail", "rule", "worker",
     "cache", "asr", "diarization", "audio_processing", "pipeline", "local",
+    "tool", "rerank",
 }
 
 
@@ -57,7 +58,6 @@ class OperationalLogService:
         effective_model: str | None = None,
         origin_provider: str | None = None,
         origin_model: str | None = None,
-        fallback_used: bool | None = None,
         duration_ms: int | None = None,
         details: dict[str, Any] | None = None,
         error_type: str | None = None,
@@ -80,7 +80,7 @@ class OperationalLogService:
             resource, model = model, None
         elif normalized_executor == "rule" and resource is None:
             resource, model = model, None
-        elif normalized_executor in {"audio_processing", "pipeline"} and version is None:
+        elif normalized_executor == "audio_processing" and version is None:
             version, model = model, None
         effective_provider = effective_provider or provider
         effective_model = effective_model or model
@@ -108,7 +108,6 @@ class OperationalLogService:
             "effectiveModel": effective_model,
             "originProvider": origin_provider,
             "originModel": origin_model,
-            "fallbackUsed": fallback_used,
             "durationMs": duration_ms,
             "details": details or {},
             "errorType": error_type,
@@ -155,7 +154,8 @@ class OperationalLogService:
         scan_limit = self.settings.operational_log_max_length
         events = self.provider.tail(scan_limit)
         meetings: dict[str, dict[str, Any]] = {}
-        for event in events:
+        for stored_event in events:
+            event = _with_provenance_defaults(stored_event)
             mid = event.get("meetingId")
             if not mid:
                 continue
@@ -197,33 +197,50 @@ class OperationalLogService:
 
 
 def _executor_type(*, executor_type: str | None, stage: str, provider: str | None) -> str | None:
+    normalized_stage = stage.strip().lower()
+    normalized_provider = (provider or "").strip().lower()
+    if normalized_stage in {"request_gate", "input_guardrail", "output_policy"}:
+        if normalized_provider == "rule-based":
+            return "rule"
+        if normalized_provider:
+            return "guardrail"
+    if normalized_stage in {"agent_planning", "agent_synthesis", "agent_review"}:
+        return "local" if normalized_provider == "deterministic" else "llm"
+    if normalized_stage == "agent_tools":
+        return "tool"
+    if normalized_stage == "citation_validation":
+        return "local"
+    if normalized_stage == "rerank":
+        return "rerank"
+
     explicit = (executor_type or "").strip().lower()
     if explicit in _EXECUTOR_TYPES:
         return explicit
-    normalized_provider = (provider or "").strip().lower()
     if normalized_provider == "rule-based":
         return "rule"
-    if stage in {"query_resolution", "agent", "answer", "analysis", "analysis_llm_primary"}:
+    if normalized_stage in {"query_resolution", "agent", "answer", "analysis", "analysis_llm_primary"}:
         return "llm"
-    if stage == "embedding":
+    if normalized_stage in {"embedding", "transcript_rag_index"} and normalized_provider:
         return "embedding"
-    if stage == "vector_upsert":
+    if normalized_stage == "vector_upsert":
         return "vector_store"
-    if "guardrail" in stage:
+    if "guardrail" in normalized_stage:
         return "guardrail"
-    if stage in {"worker_received", "queued", "worker_lock"}:
+    if normalized_stage in {"worker_received", "queued", "worker_lock"}:
         return "worker"
-    if stage in {"asr", "transcription"}:
-        return "asr" if stage == "asr" or "router" not in normalized_provider else "pipeline"
-    if stage == "diarization":
+    if normalized_stage in {"asr", "transcription"}:
+        return "asr" if normalized_stage == "asr" or "router" not in normalized_provider else "pipeline"
+    if normalized_stage == "diarization":
         return "diarization"
-    if stage in {"audio_preprocessing", "vad"}:
+    if normalized_stage in {"audio_preprocessing", "vad"}:
         return "audio_processing"
-    return "pipeline" if stage else None
+    return "pipeline" if normalized_stage else None
 
 
 def _with_provenance_defaults(stored_event: dict[str, Any]) -> dict[str, Any]:
     event = dict(stored_event)
+    if event.get("status") == "blocked" and event.get("level") == "error":
+        event["level"] = "warning"
     executor_type = _executor_type(
         executor_type=event.get("executorType"),
         stage=str(event.get("stage") or ""),
@@ -231,11 +248,26 @@ def _with_provenance_defaults(stored_event: dict[str, Any]) -> dict[str, Any]:
     )
     event["executorType"] = executor_type
     if executor_type in {"vector_store", "rule"} and not event.get("resource"):
-        event["resource"] = event.get("model")
+        # Legacy events stored collections and rule identifiers in model or
+        # version depending on which normalizer wrote them.
+        legacy_resource = event.get("model") or event.get("version")
+        event["resource"] = legacy_resource
         event["model"] = None
-    elif executor_type in {"audio_processing", "pipeline"} and not event.get("version"):
+        if legacy_resource == event.get("version"):
+            event["version"] = None
+    elif executor_type == "audio_processing" and not event.get("version"):
         event["version"] = event.get("model")
         event["model"] = None
+    elif executor_type in {"llm", "guardrail", "rerank"} and not event.get("model"):
+        # Repair the previous pipeline normalization that mislabeled model
+        # identifiers as versions. This also fixes retained Redis events.
+        event["model"] = event.get("version")
+        event["version"] = None
+    elif executor_type == "local" and not event.get("resource"):
+        event["resource"] = {
+            "citation_validation": "citation-validator",
+            "agent_review": "agent-review-policy",
+        }.get(str(event.get("stage") or ""))
     event.setdefault("operation", event.get("stage"))
     event.setdefault("resource", None)
     event.setdefault("version", None)
@@ -245,7 +277,6 @@ def _with_provenance_defaults(stored_event: dict[str, Any]) -> dict[str, Any]:
     event.setdefault("effectiveModel", event.get("model"))
     event.setdefault("originProvider", None)
     event.setdefault("originModel", None)
-    event.setdefault("fallbackUsed", None)
     return event
 
 
@@ -271,7 +302,7 @@ def json_search_text(event: dict[str, Any]) -> str:
 
 
 def _sanitize(value: Any, *, depth: int = 0) -> Any:
-    if depth > 5:
+    if depth > 8:
         return "[truncated]"
     if isinstance(value, str):
         return value[:_MAX_STRING_LENGTH]

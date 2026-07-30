@@ -2,7 +2,11 @@ import { useCallback, useRef, type Dispatch, type RefObject, type SetStateAction
 
 import { getMeetingChatHistory } from "../api/meetingApi";
 import { streamChatEvents, type ChatStreamEvent } from "../api/chatStreamApi";
-import { appendLivePipelineStage, completedAssistantMessageIds } from "../states/chatState";
+import {
+  appendLivePipelineStage,
+  completedAssistantMessageIds,
+  replayLivePipelineStages,
+} from "../states/chatState";
 import type { MeetingChatMessage } from "../types/meetingTypes";
 
 type UseMeetingChatWatchArgs = {
@@ -120,7 +124,16 @@ export function useMeetingChatWatch({
                     content: event.message,
                     metadata: event.stage === "clarification_needed"
                       ? { ...item.metadata, clarificationNeeded: true, evidenceState: "clarification_needed" }
-                      : { ...item.metadata, pipelineTrace: appendLivePipelineStage(item.metadata.pipelineTrace, event.stage) },
+                      : {
+                          ...item.metadata,
+                          pipelineTrace: event.progress && event.progress.length > 0
+                            ? replayLivePipelineStages(event.progress)
+                            : appendLivePipelineStage(
+                                item.metadata.pipelineTrace,
+                                event.stage,
+                                event.details,
+                              ),
+                        },
                   }
                 : item)
             );

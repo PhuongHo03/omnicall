@@ -568,7 +568,7 @@
   color: var(--color-text);
 }
 
-/* ── Result Drawer ── */
+/* ── Playback Drawer ── */
 
 .drawer-backdrop {
   position: fixed;
@@ -627,12 +627,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.drawer__body .result-panel {
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
 }
 
 .empty-state {

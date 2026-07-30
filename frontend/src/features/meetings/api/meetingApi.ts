@@ -9,7 +9,7 @@ import {
   parseMeeting,
   parseMeetingChatAccepted,
   parseMeetingChatHistory,
-  parseMeetingIntelligenceResult,
+  parseMeetingTranscript,
   parseMeetingList,
 } from "../dtos/meetingDtos";
 import type {
@@ -19,7 +19,7 @@ import type {
   MeetingAsset,
   MeetingChatAcceptedResult,
   MeetingChatHistory,
-  MeetingIntelligenceResult,
+  TranscriptEntry,
 } from "../types/meetingTypes";
 
 export async function listMeetings(token: string, options?: { signal?: AbortSignal }): Promise<Meeting[]> {
@@ -133,12 +133,12 @@ export async function queueMeetingProcessing(
 }
 
 
-export async function getMeetingIntelligenceResult(token: string, meetingId: string, options?: { signal?: AbortSignal }): Promise<MeetingIntelligenceResult> {
-  const response = await fetch(apiUrl(`/meetings/${meetingId}/intelligence-result`), {
+export async function getMeetingTranscript(token: string, meetingId: string, options?: { signal?: AbortSignal }): Promise<TranscriptEntry[]> {
+  const response = await fetch(apiUrl(`/meetings/${meetingId}/transcript`), {
     headers: authHeaders(token),
     signal: options?.signal
   });
-  return parseMeetingIntelligenceResult(await parseJsonResponse(response));
+  return parseMeetingTranscript(await parseJsonResponse(response));
 }
 
 export async function downloadMeetingAsset(token: string, meetingId: string, assetId: string, options?: { signal?: AbortSignal }): Promise<Blob> {

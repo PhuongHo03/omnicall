@@ -8,13 +8,16 @@ from backend.configs.database import SessionLocal
 from backend.main import app
 from backend.models.core_models import User
 from backend.models.enums import MeetingStatus
-from backend.models.meeting_models import MeetingAsset
+from backend.models.meeting_models import Meeting, MeetingAsset
 from backend.providers.cache_provider import get_json_cache_provider
 from backend.providers.lock_provider import get_redis_lock_provider
 from backend.services.operational_log_service import get_operational_log_service
 from backend.providers.queue_provider import get_processing_queue_provider
 from backend.providers.storage_provider import get_object_storage_provider
-from backend.providers.vector_provider import get_vector_provider
+from backend.transcript_rag.providers.vector_provider import (
+    get_transcript_vector_provider,
+)
+from backend.transcript_rag.models.entities import TranscriptRAGIndex
 
 
 class FakeStorageProvider:
@@ -89,12 +92,16 @@ class MeetingApiTestCase(unittest.TestCase):
         app.dependency_overrides[get_redis_lock_provider] = lambda: FakeLockProvider()
         app.dependency_overrides[get_processing_queue_provider] = lambda: FakeQueueProvider()
         app.dependency_overrides[get_json_cache_provider] = lambda: FakeCacheProvider()
-        app.dependency_overrides[get_vector_provider] = lambda: FakeVectorProvider()
+        app.dependency_overrides[get_transcript_vector_provider] = (
+            lambda: FakeVectorProvider()
+        )
         app.dependency_overrides[get_operational_log_service] = lambda: self.operational_logs
         self.client = TestClient(app)
-        self.email = f"meeting-{uuid4().hex[:8]}@test.omnicall"
+        public_client_id = uuid4().hex
+        self.email = f"meeting-{public_client_id[:8]}@test.omnicall"
         response = self.client.post(
             "/api/auth/register",
+            headers={"X-Forwarded-For": f"test-{public_client_id}"},
             json={"email": self.email, "display_name": "Meeting API User", "password": "pw"},
         )
         self.assertEqual(response.status_code, 201, response.text)
@@ -118,6 +125,9 @@ class MeetingApiTestCase(unittest.TestCase):
         meeting = create_response.json()
         self.assertEqual(meeting["status"], MeetingStatus.DRAFT)
         self.assertEqual(meeting["title"], meeting["id"])
+        self.assertFalse(meeting["chat_available"])
+        self.assertIsNone(meeting["chat_source"])
+        self.assertIsNone(meeting["transcript_rag_status"])
         self.assertNotIn("language", meeting)
         self.assertNotIn("workspace_id", meeting)
 
@@ -154,6 +164,73 @@ class MeetingApiTestCase(unittest.TestCase):
             self.assertEqual(stored_asset.owner_user_id, self.user_id)
             self.assertEqual(stored_asset.meeting_id, meeting["id"])
 
+    def test_failed_json_meeting_exposes_transcript_chat_capability(self) -> None:
+        create_response = self.client.post(
+            "/api/meetings",
+            headers=self.headers,
+            json={"title": "Transcript-only chat"},
+        )
+        self.assertEqual(create_response.status_code, 201, create_response.text)
+        meeting_id = create_response.json()["id"]
+
+        with SessionLocal() as session:
+            meeting = session.get(Meeting, meeting_id)
+            self.assertIsNotNone(meeting)
+            meeting.status = MeetingStatus.FAILED
+            meeting.failure_reason = "Meeting processing failed. Please retry later."
+            session.add(
+                TranscriptRAGIndex(
+                    meeting_id=meeting_id,
+                    generation="test-generation",
+                    transcript_version="transcript-rag.v1",
+                    status="ready",
+                    vector_status="ready",
+                    chunk_count=3,
+                    segment_count=12,
+                )
+            )
+            session.commit()
+
+        get_response = self.client.get(
+            f"/api/meetings/{meeting_id}", headers=self.headers
+        )
+        self.assertEqual(get_response.status_code, 200, get_response.text)
+        payload = get_response.json()
+        self.assertEqual(payload["status"], MeetingStatus.FAILED)
+        self.assertTrue(payload["chat_available"])
+        self.assertEqual(payload["chat_source"], "transcript_rag")
+        self.assertEqual(payload["transcript_rag_status"], "ready")
+
+        list_response = self.client.get("/api/meetings", headers=self.headers)
+        self.assertEqual(list_response.status_code, 200, list_response.text)
+        listed = next(
+            item
+            for item in list_response.json()["items"]
+            if item["id"] == meeting_id
+        )
+        self.assertTrue(listed["chat_available"])
+        self.assertEqual(listed["chat_source"], "transcript_rag")
+
+    def test_failed_meeting_without_transcript_keeps_chat_unavailable(self) -> None:
+        create_response = self.client.post(
+            "/api/meetings",
+            headers=self.headers,
+            json={"title": "Failed before transcript"},
+        )
+        meeting_id = create_response.json()["id"]
+        with SessionLocal() as session:
+            meeting = session.get(Meeting, meeting_id)
+            self.assertIsNotNone(meeting)
+            meeting.status = MeetingStatus.FAILED
+            session.commit()
+
+        response = self.client.get(
+            f"/api/meetings/{meeting_id}", headers=self.headers
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["chat_available"])
+        self.assertIsNone(response.json()["chat_source"])
+
     def test_other_user_cannot_read_meeting(self) -> None:
         create_response = self.client.post(
             "/api/meetings",
@@ -162,8 +239,10 @@ class MeetingApiTestCase(unittest.TestCase):
         )
         meeting_id = create_response.json()["id"]
 
+        other_client_id = uuid4().hex
         other = self.client.post(
             "/api/auth/register",
+            headers={"X-Forwarded-For": f"test-{other_client_id}"},
             json={"email": f"other-{uuid4().hex[:8]}@test.omnicall", "display_name": "Other User", "password": "pw"},
         )
         self.assertEqual(other.status_code, 201, other.text)
@@ -191,7 +270,7 @@ class MeetingApiTestCase(unittest.TestCase):
         upload_response = self.client.post(
             f"/api/meetings/{meeting_id}/assets",
             headers={**self.headers, "Idempotency-Key": "text-upload"},
-            files={"file": ("meeting.txt", b"00:00 Alice: Store one JSON result.\n", "text/plain")},
+            files={"file": ("meeting.txt", b"00:00 Alice: Store the transcript.\n", "text/plain")},
         )
 
         self.assertEqual(upload_response.status_code, 400)
@@ -231,7 +310,7 @@ class MeetingApiTestCase(unittest.TestCase):
         self.assertEqual(create_response.status_code, 201, create_response.text)
         meeting_id = create_response.json()["id"]
 
-        app.dependency_overrides[get_vector_provider] = lambda: FailingVectorProvider()
+        app.dependency_overrides[get_transcript_vector_provider] = lambda: FailingVectorProvider()
         delete_response = self.client.delete(f"/api/meetings/{meeting_id}", headers=self.headers)
 
         self.assertEqual(delete_response.status_code, 503, delete_response.text)
@@ -265,8 +344,10 @@ class MeetingApiTestCase(unittest.TestCase):
         self.assertEqual(create_response.status_code, 201, create_response.text)
         meeting_id = create_response.json()["id"]
 
+        other_client_id = uuid4().hex
         other = self.client.post(
             "/api/auth/register",
+            headers={"X-Forwarded-For": f"test-{other_client_id}"},
             json={"email": f"other-delete-{uuid4().hex[:8]}@test.omnicall", "display_name": "Other User", "password": "pw"},
         )
         self.assertEqual(other.status_code, 201, other.text)

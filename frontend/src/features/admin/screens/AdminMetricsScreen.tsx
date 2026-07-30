@@ -1,7 +1,7 @@
 import { RefreshCw } from "lucide-react";
 
 import { IconButton } from "../../../shared/components/IconButton";
-import { PageHeader } from "../../../shared/components/PageHeader";
+import { PageHeader } from "../components/PageHeader";
 import { AdminNavbar } from "../components/AdminNavbar";
 import { AdminMetricsGroup } from "../components/AdminMetricsGroup";
 import { AdminSummaryCards } from "../components/AdminSummaryCards";

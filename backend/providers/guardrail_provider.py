@@ -171,6 +171,7 @@ class OllamaGuardrailProvider:
             "model": self.model_name,
             "prompt": prompt,
             "stream": False,
+            "keep_alive": "30m",
             "options": {"num_predict": 64},
         }).encode("utf-8")
 
@@ -467,7 +468,6 @@ def safe_guardrail_check(
     text: str,
     metadata: dict[str, Any] | None = None,
     strict_mode: bool = False,
-    **kwargs,  # Preserve compatibility with older callers.
 ) -> GuardrailResult:
     """Safely run guardrail check with error handling."""
     started = time.perf_counter()

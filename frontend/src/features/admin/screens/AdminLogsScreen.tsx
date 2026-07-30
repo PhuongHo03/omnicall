@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { AdminNavbar } from "../components/AdminNavbar";
-import { PageHeader } from "../../../shared/components/PageHeader";
+import { PageHeader } from "../components/PageHeader";
 import { AdminLogToolbar } from "../components/AdminLogToolbar";
 import { AdminMeetingLogCard } from "../components/AdminMeetingLogCard";
 import { useAdminMeetingLogs } from "../hooks/useAdminMeetingLogs";

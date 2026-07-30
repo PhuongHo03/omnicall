@@ -61,7 +61,7 @@
 ### What was implemented
 
 - Added optional per-call `temperature` to the LLM provider JSON contract and implementations while preserving default `0`.
-- Forwarded temperature through `FallbackLLMProvider` for primary and fallback paths.
+- Forwarded temperature through the then-active multi-provider wrapper. *(That wrapper was removed in Phase 51.)*
 - Set `FastPathHandler` to call the LLM with `temperature=0.5` for direct non-RAG responses.
 - Added tests for fast-path temperature, OpenAI-compatible custom temperature, and fallback temperature forwarding.
 

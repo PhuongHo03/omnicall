@@ -4,7 +4,7 @@ import { usePollingEffect } from "../../../shared/hooks/usePollingEffect";
 import {
   getMeeting,
   getMeetingChatHistory,
-  getMeetingIntelligenceResult,
+  getMeetingTranscript,
   listMeetings,
 } from "../api/meetingApi";
 import { isProcessingMeeting } from "../states/meetingState";
@@ -12,7 +12,7 @@ import type {
   Meeting,
   MeetingAsset,
   MeetingChatMessage,
-  MeetingIntelligenceResult,
+  TranscriptEntry,
 } from "../types/meetingTypes";
 
 type UseMeetingStatusSyncArgs = {
@@ -29,7 +29,7 @@ type UseMeetingStatusSyncArgs = {
   selectedMeeting: Meeting | null;
   setChatMessages: Dispatch<SetStateAction<MeetingChatMessage[]>>;
   setHasLoadedMeetings: Dispatch<SetStateAction<boolean>>;
-  setIntelligenceResult: Dispatch<SetStateAction<MeetingIntelligenceResult | null>>;
+  setTranscriptEntries: Dispatch<SetStateAction<TranscriptEntry[]>>;
   setLastAsset: Dispatch<SetStateAction<MeetingAsset | null>>;
   setMeetings: Dispatch<SetStateAction<Meeting[]>>;
   token: string;
@@ -45,12 +45,13 @@ export function useMeetingStatusSync({
   selectedMeeting,
   setChatMessages,
   setHasLoadedMeetings,
-  setIntelligenceResult,
+  setTranscriptEntries,
   setLastAsset,
   setMeetings,
   token,
 }: UseMeetingStatusSyncArgs) {
   const prevSelectedStatusRef = useRef<string | null>(null);
+  const prevSelectedChatAvailableRef = useRef<boolean | null>(null);
 
   const refreshSelectedMeetingState = useCallback(
     async (meeting: Meeting): Promise<Meeting | null> => {
@@ -61,26 +62,30 @@ export function useMeetingStatusSync({
       setMeetings((current) => current.map((item) => (item.id === detail.id ? detail : item)));
       setLastAsset(detail.latestAsset);
       if (detail.status === "READY") {
-        const [intelligenceResult, chatHistory] = await Promise.all([
-          getMeetingIntelligenceResult(token, meeting.id, { signal: abortControllerRef.current?.signal }),
+        const [transcriptEntries, chatHistory] = await Promise.all([
+          getMeetingTranscript(token, meeting.id, { signal: abortControllerRef.current?.signal }),
           getMeetingChatHistory(token, meeting.id),
         ]);
         if (currentMeetingIdRef.current !== meeting.id) {
           return null;
         }
-        setIntelligenceResult(intelligenceResult);
+        setTranscriptEntries(transcriptEntries);
         applyChatHistory(chatHistory.messages);
         await checkPendingAnswer(meeting.id, chatHistory.messages, detail.pendingChatStatus);
-      } else if (detail.status === "QUEUED" || detail.status === "PROCESSING") {
+      } else if (
+        detail.chatAvailable
+        || detail.status === "QUEUED"
+        || detail.status === "PROCESSING"
+      ) {
         const chatHistory = await getMeetingChatHistory(token, meeting.id);
         if (currentMeetingIdRef.current !== meeting.id) {
           return null;
         }
-        setIntelligenceResult(null);
+        setTranscriptEntries([]);
         applyChatHistory(chatHistory.messages);
         await checkPendingAnswer(meeting.id, chatHistory.messages, detail.pendingChatStatus);
       } else {
-        setIntelligenceResult(null);
+        setTranscriptEntries([]);
         setChatMessages([]);
       }
       return currentMeetingIdRef.current === meeting.id ? detail : null;
@@ -91,7 +96,7 @@ export function useMeetingStatusSync({
       checkPendingAnswer,
       currentMeetingIdRef,
       setChatMessages,
-      setIntelligenceResult,
+      setTranscriptEntries,
       setLastAsset,
       setMeetings,
       token,
@@ -103,25 +108,38 @@ export function useMeetingStatusSync({
     const selectedId = currentMeetingIdRef.current;
     const nextSelected = selectedId ? nextMeetings.find((m) => m.id === selectedId) ?? null : null;
     const prevStatus = prevSelectedStatusRef.current;
+    const prevChatAvailable = prevSelectedChatAvailableRef.current;
     const nextStatus = nextSelected?.status ?? null;
+    const nextChatAvailable = nextSelected?.chatAvailable ?? false;
 
     setMeetings(nextMeetings);
     setHasLoadedMeetings(true);
 
-    if (selectedId && nextSelected && ((prevStatus && prevStatus !== nextStatus) || (!prevStatus && (nextStatus === "QUEUED" || nextStatus === "PROCESSING")))) {
+    const selectedCapabilityChanged = (
+      prevChatAvailable !== null && prevChatAvailable !== nextChatAvailable
+    );
+    if (selectedId && nextSelected && (
+      (prevStatus && prevStatus !== nextStatus)
+      || (!prevStatus && (nextStatus === "QUEUED" || nextStatus === "PROCESSING"))
+      || selectedCapabilityChanged
+    )) {
       if (nextStatus === "READY") {
-        const [intelligenceResult, chatHistory] = await Promise.all([
-          getMeetingIntelligenceResult(token, selectedId, { signal: abortControllerRef.current?.signal }),
+        const [transcriptEntries, chatHistory] = await Promise.all([
+          getMeetingTranscript(token, selectedId, { signal: abortControllerRef.current?.signal }),
           getMeetingChatHistory(token, selectedId),
         ]);
         if (currentMeetingIdRef.current !== selectedId) return;
-        setIntelligenceResult(intelligenceResult);
+        setTranscriptEntries(transcriptEntries);
         applyChatHistory(chatHistory.messages);
         setLastAsset(nextSelected.latestAsset);
         await checkPendingAnswer(selectedId, chatHistory.messages, nextSelected?.pendingChatStatus);
-      } else if (nextStatus !== "QUEUED" && nextStatus !== "PROCESSING") {
+      } else if (
+        !nextChatAvailable
+        && nextStatus !== "QUEUED"
+        && nextStatus !== "PROCESSING"
+      ) {
         if (currentMeetingIdRef.current !== selectedId) return;
-        setIntelligenceResult(null);
+        setTranscriptEntries([]);
         setChatMessages([]);
       } else {
         const chatHistory = await getMeetingChatHistory(token, selectedId);
@@ -133,6 +151,7 @@ export function useMeetingStatusSync({
     }
     if (nextSelected) {
       prevSelectedStatusRef.current = nextStatus;
+      prevSelectedChatAvailableRef.current = nextChatAvailable;
     }
   }, [
     abortControllerRef,
@@ -141,7 +160,7 @@ export function useMeetingStatusSync({
     currentMeetingIdRef,
     setChatMessages,
     setHasLoadedMeetings,
-    setIntelligenceResult,
+    setTranscriptEntries,
     setLastAsset,
     setMeetings,
     token,
@@ -150,9 +169,11 @@ export function useMeetingStatusSync({
   useEffect(() => {
     if (!selectedMeeting) {
       prevSelectedStatusRef.current = null;
+      prevSelectedChatAvailableRef.current = null;
       return;
     }
     prevSelectedStatusRef.current = selectedMeeting.status;
+    prevSelectedChatAvailableRef.current = selectedMeeting.chatAvailable;
     void run(async () => {
       await refreshSelectedMeetingState(selectedMeeting);
     });

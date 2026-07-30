@@ -1,4 +1,4 @@
-"""Durable lifecycle orchestration for Simple Evidence-First RAG."""
+"""Durable lifecycle orchestration for Agent Transcript RAG."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.configs.settings import Settings, get_settings
 from backend.dependencies.auth import CurrentUserContext
+from backend.dtos.chat_pipeline import ChatPipelineResult
 from backend.dtos.meeting_dto import (
     MeetingChatAcceptedResponse,
     MeetingChatCitationResponse,
@@ -17,16 +18,20 @@ from backend.dtos.meeting_dto import (
     MeetingChatMessageResponse,
     MeetingChatRequest,
 )
-from backend.models.enums import MeetingStatus
 from backend.models.meeting_models import ChatMessage
 from backend.providers.guardrail_provider import GuardrailProvider, get_guardrail_provider, safe_guardrail_check
 from backend.providers.llm import LLMProvider
 from backend.repositories.chat_repository import ChatMessageRepository, ChatTurnRepository, FeedbackRevisionConflictError
 from backend.repositories.meeting_repository import MeetingRepository
+from backend.services.chat_availability_service import (
+    MeetingChatAvailabilityService,
+)
 from backend.services.operational_log_service import OperationalLogService, get_operational_log_service
-from backend.services.simple_rag import SimpleRAGPipeline
-from backend.services.simple_rag.contracts import PipelineResult
-from backend.services.simple_rag.output_policy_service import OutputPolicyService
+from backend.services.chat_output_policy import ChatOutputPolicyService
+from backend.transcript_rag.controllers.pipeline_adapter import (
+    TranscriptRAGPipelineAdapter,
+)
+from backend.transcript_rag.services.pipeline import TranscriptRAGPipeline
 from backend.utils.exceptions import ApplicationError
 from backend.utils.secret_redaction import redact_secrets, redact_structure
 
@@ -39,11 +44,11 @@ _TRUSTED_HISTORY_MAX_TURNS = 6
 _PROGRESS_MESSAGES = {
     "queued": "Đang chờ xử lý...",
     "request_gate": "Đang kiểm tra yêu cầu...",
-    "query_interpretation": "Đang hiểu câu hỏi...",
-    "retrieval": "Đang tìm bằng chứng...",
-    "evidence_validation": "Đang xác thực bằng chứng...",
-    "synthesis": "Đang tạo câu trả lời...",
-    "answer_verification": "Đang kiểm tra câu trả lời...",
+    "agent_planning": "Đang hiểu câu hỏi và lập kế hoạch...",
+    "agent_tools": "Đang tìm bằng chứng...",
+    "agent_synthesis": "Đang tạo câu trả lời...",
+    "agent_review": "Đang kiểm tra câu trả lời...",
+    "citation_validation": "Đang kiểm tra trích dẫn...",
     "output_policy": "Đang áp dụng chính sách an toàn...",
     "persistence": "Đang lưu kết quả...",
 }
@@ -59,17 +64,25 @@ class MeetingChatService:
         guardrail_provider: GuardrailProvider | None = None,
         settings: Settings | None = None,
         operational_logs: OperationalLogService | None = None,
-        simple_pipeline: SimpleRAGPipeline | None = None,
-        **_removed_legacy_dependencies: Any,
+        transcript_pipeline: TranscriptRAGPipelineAdapter | None = None,
     ) -> None:
         self.session = session
         self.settings = settings or get_settings()
         self.meetings = MeetingRepository(session)
         self.chat_messages = ChatMessageRepository(session)
         self.chat_turns = ChatTurnRepository(session)
+        self.chat_availability = MeetingChatAvailabilityService(
+            session, self.settings
+        )
         self.guardrail_provider = guardrail_provider or get_guardrail_provider()
-        self.output_policy = OutputPolicyService(self.guardrail_provider, self.settings)
-        self.pipeline = simple_pipeline or SimpleRAGPipeline(session, llm_provider=llm_provider, settings=self.settings)
+        self.output_policy = ChatOutputPolicyService(self.guardrail_provider, self.settings)
+        self.transcript_pipeline = transcript_pipeline or TranscriptRAGPipelineAdapter(
+            TranscriptRAGPipeline(
+                session,
+                llm_provider=llm_provider,
+                settings=self.settings,
+            )
+        )
         self.operational_logs = operational_logs or get_operational_log_service()
         self.active_turn_id: str | None = None
         self.active_lease_token: str | None = None
@@ -78,8 +91,9 @@ class MeetingChatService:
         meeting = self.meetings.get_for_owner(meeting_id, context.user_id)
         if meeting is None:
             raise ApplicationError(404, "meeting_not_found", "Meeting was not found.")
-        if meeting.status != MeetingStatus.READY:
-            raise ApplicationError(409, "meeting_intelligence_not_ready", "Meeting intelligence is not ready for chat.")
+        chat_capability = self.chat_availability.evaluate(meeting)
+        if not chat_capability.available:
+            raise ApplicationError(409, "meeting_transcript_not_ready", "Meeting transcript is not ready for chat.")
         question, secret_found = redact_secrets(request.question.strip())
         if not question:
             raise ApplicationError(400, "empty_question", "Question must not be empty.")
@@ -91,14 +105,20 @@ class MeetingChatService:
                 meeting_id=meeting.id,
                 role="user",
                 content=question,
-                metadata={"secretRedacted": secret_found, "requestedLanguage": request.language},
+                metadata={
+                    "secretRedacted": secret_found,
+                    "languageMode": "auto",
+                },
             )
             turn = self.chat_turns.create_queued(meeting_id=meeting.id, user_message_id=user_message.id)
             user_message.metadata_json = {
                 "turnId": turn.id,
                 "secretRedacted": secret_found,
-                "requestedLanguage": request.language,
-                "chatProgress": _progress_event(turn.id, "queued"),
+                "languageMode": "auto",
+                "chatProgress": _progress_snapshot(
+                    _progress_event(turn.id, "queued"),
+                    [],
+                ),
             }
             meeting.pending_chat_status = "queued"
             self.session.commit()
@@ -147,14 +167,13 @@ class MeetingChatService:
             return {"status": "succeeded", "terminal": terminal}
 
         self.chat_turns.mark_started(turn, lease_seconds=self.settings.chat_turn_lease_seconds)
-        turn_deadline = time.monotonic() + self.settings.rag_chat_turn_timeout_seconds
         self.active_turn_id = turn.id
         self.active_lease_token = turn.lease_token
         meeting.pending_chat_status = "started"
         self.session.commit()
-        def report(stage: str) -> None:
+        def report(stage: str, details: dict[str, Any] | None = None) -> None:
             if event_callback:
-                event_callback(_progress_event(turn.id, stage))
+                event_callback(_progress_event(turn.id, stage, details=details))
 
         report("request_gate")
         input_guardrail = safe_guardrail_check(
@@ -170,57 +189,81 @@ class MeetingChatService:
         }
         self.session.commit()
         if _guardrail_failed(input_guardrail):
-            return self._persist_result(turn, meeting, user_message, PipelineResult(
+            return self._persist_result(turn, meeting, user_message, ChatPipelineResult(
                 _ERROR_MESSAGE,
                 "error",
                 "control",
-                pipeline_trace={"version": 1, "contract": "simple-rag.v1", "stages": [
-                    {"stage": "request_gate", "status": "failed", "durationMs": input_guardrail.latency_ms, "provider": input_guardrail.provider, "model": input_guardrail.model, "details": {"categories": input_guardrail.categories}}
+                pipeline_trace={"version": 1, "contract": "transcript-agent.v1", "stages": [
+                    {"stage": "request_gate", "status": "failed", "durationMs": input_guardrail.latency_ms, "provider": input_guardrail.provider, "model": input_guardrail.model, "details": _guardrail_trace_details(input_guardrail)}
                 ]},
                 terminal_status="error",
+                answer_quality="insufficient",
             ), event_callback)
         if input_guardrail.action == "blocked":
-            return self._persist_result(turn, meeting, user_message, PipelineResult(
+            return self._persist_result(turn, meeting, user_message, ChatPipelineResult(
                 _BLOCKED_MESSAGE,
                 "blocked",
                 "control",
-                pipeline_trace={"version": 1, "contract": "simple-rag.v1", "stages": [
-                    {"stage": "request_gate", "status": "blocked", "durationMs": input_guardrail.latency_ms, "provider": input_guardrail.provider, "model": input_guardrail.model, "details": {"categories": input_guardrail.categories}}
+                pipeline_trace={"version": 1, "contract": "transcript-agent.v1", "stages": [
+                    {"stage": "request_gate", "status": "blocked", "durationMs": input_guardrail.latency_ms, "provider": input_guardrail.provider, "model": input_guardrail.model, "details": _guardrail_trace_details(input_guardrail)}
                 ]},
                 terminal_status="blocked",
+                answer_quality="insufficient",
             ), event_callback)
 
+        # Input policy has its own bounded budget. The RAG turn budget starts
+        # only after that gate succeeds; the durable lease covers both.
+        turn_deadline = time.monotonic() + self.settings.chat_turn_timeout_seconds
         history = self.chat_messages.list_completed_before(
             meeting_id=meeting.id,
             before_message_id=user_message.id,
             limit=_TRUSTED_HISTORY_MAX_TURNS,
         )
-        result = self.pipeline.run(
+        if not self.transcript_pipeline.is_available(
             meeting_id=meeting.id,
+            owner_user_id=meeting.owner_user_id,
+        ):
+            return self._persist_result(
+                turn,
+                meeting,
+                user_message,
+                ChatPipelineResult(
+                    _ERROR_MESSAGE,
+                    "error",
+                    "control",
+                    terminal_status="error",
+                    answer_quality="insufficient",
+                ),
+                event_callback,
+            )
+        result = self.transcript_pipeline.run(
+            meeting_id=meeting.id,
+            owner_user_id=meeting.owner_user_id,
             question=user_message.content,
             history=history,
-            language_hint=(user_message.metadata_json or {}).get("requestedLanguage"),
+            language_hint=None,
             deadline_monotonic=turn_deadline,
             stage_callback=report,
         )
-        if result.answer_origin_kind == "llm_synthesis":
+        result = _with_input_guardrail_trace(result, input_guardrail)
+        if result.answer_origin_kind in {"llm_synthesis", "extractive_fallback"}:
             if time.monotonic() >= turn_deadline:
-                result = PipelineResult(_ERROR_MESSAGE, "error", "control", pipeline_trace=result.pipeline_trace, terminal_status="error")
+                result = ChatPipelineResult(_ERROR_MESSAGE, "error", "control", pipeline_trace=result.pipeline_trace, terminal_status="error", answer_quality="insufficient")
                 return self._persist_result(turn, meeting, user_message, result, event_callback)
             report("output_policy")
             output_guardrail = self.output_policy.verify(result, meeting_id=meeting.id, turn_id=turn.id)
             if _guardrail_failed(output_guardrail):
                 stages = [stage for stage in result.pipeline_trace.get("stages", []) if stage.get("stage") != "output_policy"]
-                stages.append({"stage": "output_policy", "status": "failed", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": {"categories": output_guardrail.categories}})
-                result = PipelineResult(_ERROR_MESSAGE, "error", "control", pipeline_trace={**result.pipeline_trace, "stages": stages}, terminal_status="error")
+                stages.append({"stage": "output_policy", "status": "failed", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": _guardrail_trace_details(output_guardrail)})
+                result = ChatPipelineResult(_ERROR_MESSAGE, "error", "control", pipeline_trace={**result.pipeline_trace, "stages": stages}, terminal_status="error", answer_quality="insufficient")
             elif output_guardrail.action == "blocked":
                 stages = [stage for stage in result.pipeline_trace.get("stages", []) if stage.get("stage") != "output_policy"]
-                stages.append({"stage": "output_policy", "status": "blocked", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": {"categories": output_guardrail.categories}})
-                result = PipelineResult(_BLOCKED_MESSAGE, "blocked", "control", pipeline_trace={**result.pipeline_trace, "stages": stages}, terminal_status="blocked")
+                stages.append({"stage": "output_policy", "status": "blocked", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": _guardrail_trace_details(output_guardrail)})
+                result = ChatPipelineResult(_BLOCKED_MESSAGE, "blocked", "control", pipeline_trace={**result.pipeline_trace, "stages": stages}, terminal_status="blocked", answer_quality="insufficient")
             else:
                 stages = [stage for stage in result.pipeline_trace.get("stages", []) if stage.get("stage") != "output_policy"]
-                stages.append({"stage": "output_policy", "status": "succeeded", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": {"categories": output_guardrail.categories}})
-                result = PipelineResult(**{**result.__dict__, "pipeline_trace": {**result.pipeline_trace, "stages": stages}})
+                stages.append({"stage": "output_policy", "status": "succeeded", "durationMs": output_guardrail.latency_ms, "provider": output_guardrail.provider, "model": output_guardrail.model, "details": _guardrail_trace_details(output_guardrail)})
+                result = ChatPipelineResult(**{**result.__dict__, "pipeline_trace": {**result.pipeline_trace, "stages": stages}})
         return self._persist_result(turn, meeting, user_message, result, event_callback)
 
     def save_error_response(
@@ -240,7 +283,7 @@ class MeetingChatService:
             self.chat_turns.mark_started(turn, lease_seconds=self.settings.chat_turn_lease_seconds)
         token = expected_lease_token or turn.lease_token
         self.active_lease_token = token
-        self._persist_result(turn, meeting, user_message, PipelineResult(_ERROR_MESSAGE, "error", "control", terminal_status="error"), None)
+        self._persist_result(turn, meeting, user_message, ChatPipelineResult(_ERROR_MESSAGE, "error", "control", terminal_status="error", answer_quality="insufficient"), None)
 
     def get_history(self, context: CurrentUserContext, meeting_id: str) -> MeetingChatHistoryResponse:
         meeting = self.meetings.get_for_owner(meeting_id, context.user_id)
@@ -262,9 +305,15 @@ class MeetingChatService:
         user_message = self.chat_messages.get_by_id(turn.user_message_id)
         if user_message is None:
             return
+        metadata = user_message.metadata_json or {}
+        previous = metadata.get("chatProgress")
+        previous_progress = previous.get("progress") if isinstance(previous, dict) else None
         user_message.metadata_json = {
-            **(user_message.metadata_json or {}),
-            "chatProgress": event,
+            **metadata,
+            "chatProgress": _progress_snapshot(
+                event,
+                previous_progress if isinstance(previous_progress, list) else [],
+            ),
         }
         self.session.commit()
 
@@ -343,11 +392,17 @@ class MeetingChatService:
             return self.chat_turns.create_queued(meeting_id=meeting_id, user_message_id=message.id)
         return None
 
-    def _persist_result(self, turn, meeting, user_message, result: PipelineResult, event_callback: Any) -> dict[str, str]:
+    def _persist_result(self, turn, meeting, user_message, result: ChatPipelineResult, event_callback: Any) -> dict[str, str]:
         owned = self.chat_turns.claim_for_terminal(turn, expected_lease_token=self.active_lease_token or turn.lease_token)
         if owned is None:
             self.session.rollback()
             return {"status": "processing"}
+        terminal = result.terminal_status if result.terminal_status in {"completed", "clarification_needed", "blocked", "error"} else "completed"
+        answer_quality = _effective_answer_quality(
+            result.answer_quality,
+            evidence_state=result.evidence_state,
+            terminal_status=terminal,
+        )
         trace = redact_structure(result.pipeline_trace)
         stages = list(trace.get("stages", [])) if isinstance(trace, dict) else []
         stages.append({"stage": "persistence", "status": "succeeded", "durationMs": 0, "provider": None, "model": None, "details": {}})
@@ -363,20 +418,20 @@ class MeetingChatService:
             metadata={
                 "evidenceState": result.evidence_state,
                 "answerOriginKind": result.answer_origin_kind,
+                "answerQuality": answer_quality,
                 "provider": result.provider,
                 "model": result.model,
                 "userMessageId": user_message.id,
                 "turnId": turn.id,
                 "pipelineTrace": trace,
-                "querySpec": _query_spec_from_trace(trace),
+                "queryGraph": redact_structure(result.query_graph) if result.query_graph else None,
             },
         )
-        terminal = result.terminal_status if result.terminal_status in {"completed", "clarification_needed", "blocked", "error"} else "completed"
         self.chat_turns.mark_terminal(owned, status=terminal, assistant_message_id=assistant.id, error=result.evidence_state if terminal == "error" else None)
         meeting.pending_chat_status = None
         self.session.commit()
         if event_callback:
-            if result.answer_origin_kind != "llm_synthesis":
+            if result.answer_origin_kind not in {"llm_synthesis", "extractive_fallback"}:
                 event_callback(_progress_event(turn.id, "output_policy"))
             event_callback(_progress_event(turn.id, "persistence"))
             event_type = "done" if terminal == "completed" else terminal
@@ -396,43 +451,187 @@ class MeetingChatService:
             if not isinstance(stage, dict):
                 continue
             status = str(stage.get("status") or "unknown")
+            provenance = _trace_event_provenance(stage)
             self.operational_logs.emit(
-                level="error" if status in {"failed", "blocked"} else "info",
+                level=(
+                    "error"
+                    if status == "failed"
+                    else "warning"
+                    if status == "blocked"
+                    else "info"
+                ),
                 flow="rag",
                 stage=str(stage.get("stage") or "unknown"),
                 status=status,
-                message=f"Simple RAG stage {stage.get('stage') or 'unknown'} {status}.",
+                message=f"Transcript Agent stage {stage.get('stage') or 'unknown'} {status}.",
                 workspace_id=meeting.owner_user_id,
                 meeting_id=meeting.id,
                 meeting_name=meeting.title,
                 chat={"turnId": turn.id},
-                provider=stage.get("provider"),
-                model=stage.get("model"),
-                executor_type="llm" if stage.get("stage") == "synthesis" else "pipeline",
+                provider=provenance["provider"],
+                model=provenance["model"],
+                executor_type=provenance["executor_type"],
+                resource=provenance["resource"],
+                version=provenance["version"],
                 duration_ms=stage.get("durationMs") if isinstance(stage.get("durationMs"), int) else None,
                 details=stage.get("details") if isinstance(stage.get("details"), dict) else {},
             )
 
 
-def _query_spec_from_trace(trace: dict[str, Any]) -> dict[str, Any]:
-    for stage in trace.get("stages", []):
-        if stage.get("stage") == "query_interpretation":
-            details = stage.get("details")
-            return details.get("querySpec", {}) if isinstance(details, dict) else {}
-    return {}
+def _with_input_guardrail_trace(
+    result: ChatPipelineResult,
+    guardrail,
+) -> ChatPipelineResult:
+    """Attach the completed input policy check to the pipeline-owned request gate."""
+
+    trace = result.pipeline_trace if isinstance(result.pipeline_trace, dict) else {}
+    stages = list(trace.get("stages", []))
+    guardrail_details = _guardrail_trace_details(guardrail)
+    attached = False
+    normalized: list[dict[str, Any]] = []
+    for stage in stages:
+        if not isinstance(stage, dict):
+            continue
+        if not attached and stage.get("stage") == "request_gate":
+            details = stage.get("details") if isinstance(stage.get("details"), dict) else {}
+            normalized.append(
+                {
+                    **stage,
+                    "durationMs": guardrail.latency_ms,
+                    "provider": guardrail.provider,
+                    "model": guardrail.model,
+                    "details": {**details, **guardrail_details},
+                }
+            )
+            attached = True
+        else:
+            normalized.append(stage)
+    if not attached:
+        normalized.insert(
+            0,
+            {
+                "stage": "request_gate",
+                "status": "succeeded",
+                "durationMs": guardrail.latency_ms,
+                "provider": guardrail.provider,
+                "model": guardrail.model,
+                "details": guardrail_details,
+            },
+        )
+    return ChatPipelineResult(
+        **{
+            **result.__dict__,
+            "pipeline_trace": {**trace, "stages": normalized},
+        }
+    )
+
+
+def _guardrail_trace_details(guardrail) -> dict[str, Any]:
+    return {
+        "guardrailAction": guardrail.action,
+        "categories": list(guardrail.categories),
+        "confidence": guardrail.confidence,
+        "promptVersion": guardrail.prompt_version,
+    }
+
+
+def _trace_event_provenance(stage: dict[str, Any]) -> dict[str, Any]:
+    """Convert one Agent trace stage into typed operational provenance."""
+
+    name = str(stage.get("stage") or "")
+    provider = stage.get("provider") if isinstance(stage.get("provider"), str) else None
+    model = stage.get("model") if isinstance(stage.get("model"), str) else None
+    details = stage.get("details") if isinstance(stage.get("details"), dict) else {}
+    version = details.get("promptVersion") if isinstance(details.get("promptVersion"), str) else None
+    resource = None
+
+    if name in {"request_gate", "output_policy"}:
+        if provider == "rule-based":
+            executor_type = "rule"
+            resource, model = model, None
+        else:
+            executor_type = "guardrail"
+    elif name in {"agent_planning", "agent_synthesis", "agent_review"}:
+        if provider == "deterministic":
+            executor_type = "local"
+            resource, model = model or f"{name}-policy", None
+        else:
+            executor_type = "llm"
+    elif name == "agent_tools":
+        executor_type = "tool"
+    elif name == "citation_validation":
+        executor_type = "local"
+        resource = "citation-validator"
+    else:
+        executor_type = "pipeline"
+
+    return {
+        "provider": provider,
+        "model": model,
+        "executor_type": executor_type,
+        "resource": resource,
+        "version": version,
+    }
 
 
 def _turn_status(evidence_state: Any) -> str:
     return evidence_state if evidence_state in {"clarification_needed", "blocked", "error"} else "completed"
 
 
-def _progress_event(turn_id: str, stage: str) -> dict[str, str]:
-    return {
+def _effective_answer_quality(
+    answer_quality: str,
+    *,
+    evidence_state: str,
+    terminal_status: str,
+) -> str:
+    if terminal_status in {"error", "blocked"} or evidence_state in {
+        "error",
+        "blocked",
+        "not_enough_evidence",
+    }:
+        return "insufficient"
+    return answer_quality
+
+
+def _progress_event(
+    turn_id: str,
+    stage: str,
+    *,
+    details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    event: dict[str, Any] = {
         "type": "status",
         "turnId": turn_id,
         "stage": stage,
         "message": _PROGRESS_MESSAGES.get(stage, "Đang xử lý..."),
     }
+    if details:
+        event["details"] = redact_structure(details)
+    return event
+
+
+def _progress_snapshot(
+    event: dict[str, Any],
+    previous: list[Any],
+) -> dict[str, Any]:
+    stage = event.get("stage")
+    if event.get("type") != "status" or not isinstance(stage, str):
+        return event
+    step = {
+        key: event[key]
+        for key in ("stage", "message", "details")
+        if key in event
+    }
+    progress = [
+        item
+        for item in previous[-15:]
+        if isinstance(item, dict) and isinstance(item.get("stage"), str)
+    ]
+    if progress and progress[-1].get("stage") == stage:
+        progress[-1] = step
+    else:
+        progress.append(step)
+    return {**event, "progress": progress[-16:]}
 
 
 def _guardrail_failed(result) -> bool:
@@ -443,7 +642,14 @@ def _public_metadata(message: ChatMessage) -> dict[str, Any]:
     internal = message.metadata_json or {}
     result = {
         key: internal[key]
-        for key in ("evidenceState", "answerOriginKind", "provider", "model", "pipelineTrace")
+        for key in (
+            "evidenceState",
+            "answerOriginKind",
+            "answerQuality",
+            "provider",
+            "model",
+            "pipelineTrace",
+        )
         if key in internal
     }
     result["feedbackEligible"] = message.role == "assistant" and internal.get("evidenceState") in _FEEDBACK_STATES

@@ -50,7 +50,7 @@ export function AuthScreen({
       <section className="auth-panel-card">
         <div className="auth-brand">
           <strong>Omnicall</strong>
-          <span>Sign in to manage meeting intelligence.</span>
+          <span>Sign in to manage meeting transcripts.</span>
         </div>
         <div className="auth-tabs">
           <button className={mode === "login" ? "auth-tab auth-tab--active" : "auth-tab"} type="button" onClick={() => onModeChange("login")}>

@@ -1,6 +1,6 @@
 # Phase 47 - Direct Cutover To Simple Evidence-First RAG
 
-## Status: In Progress
+## Status: Done
 
 ## Objectives
 
@@ -188,7 +188,7 @@ Contract versions are source constants, not runtime knobs: `simple-rag.v1`, `sim
 ### Strict gates still pending
 
 - [ ] Transcript-reviewed 60 single-turn and 20 multi-turn golden expectations, followed by 100% live replay.
-- [ ] Live primary, Ollama fallback, both-provider failure, timeout, and contract retry matrix.
+- [ ] Live endpoint success, provider failure, timeout, and contract-repair matrix.
 - [ ] API -> RabbitMQ -> worker -> PostgreSQL -> SSE/history/feedback acceptance on final images.
 - [ ] Worker redelivery/lease fencing and snapshot-change acceptance.
 - [ ] Credential scans with zero raw matches after reset/replay.
@@ -216,7 +216,10 @@ Rollback never re-enables old source code in the new image. Before new durable d
 
 ## Completion Report
 
-Pending. Phase 47 must remain `In Progress` until all strict runtime gates, destructive reset/reprocessing, direct deploy, and smoke verification are complete.
+> **Completed at:** 2026-07-23
+> **Verified by:** User-authorized baseline commit/push and the recorded automated checks.
+
+The user accepted Phase 47 as Done despite the remaining live destructive/runtime gates. Those operational checks remain recorded as deployment prerequisites; they are not silently treated as having run.
 
 ### Related docs
 

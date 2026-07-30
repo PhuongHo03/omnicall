@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 
 import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { AdminNavbar } from "../components/AdminNavbar";
-import { PageHeader } from "../../../shared/components/PageHeader";
+import { PageHeader } from "../components/PageHeader";
 import { AdminLogDetails } from "../components/AdminLogDetails";
 import { AdminLogStream } from "../components/AdminLogStream";
 import { AdminLogToolbar } from "../components/AdminLogToolbar";

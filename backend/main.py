@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.configs.settings import get_settings, simple_rag_runtime_summary
+from backend.configs.settings import get_settings, transcript_agent_runtime_summary
 from backend.controllers.admin_controller import router as admin_router
 from backend.controllers.auth_controller import router as auth_router
 from backend.controllers.health_controller import router as health_router
@@ -28,8 +28,8 @@ def create_app() -> FastAPI:
         # Uvicorn configures logging before entering the application lifespan,
         # so this diagnostic is visible at runtime without exposing secrets.
         logging.getLogger("uvicorn.error").info(
-            "simple_rag.runtime_config effective=%s",
-            simple_rag_runtime_summary(settings),
+            "transcript_agent.runtime_config effective=%s",
+            transcript_agent_runtime_summary(settings),
         )
         yield
 

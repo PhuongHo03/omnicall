@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/features/meetings/tests/setup.ts"],
+    setupFiles: ["./src/shared/tests/setup.ts"],
     clearMocks: true,
   },
 });

@@ -1,5 +1,7 @@
 export type MeetingStatus = "DRAFT" | "UPLOADED" | "QUEUED" | "PROCESSING" | "READY" | "FAILED";
 export type MeetingFailureCode = "NO_RECOGNIZABLE_SPEECH" | "PROCESSING_FAILED";
+export type MeetingChatSource = "transcript_rag";
+export type TranscriptRagStatus = "building" | "ready" | "degraded" | "failed";
 
 export type Meeting = {
   id: string;
@@ -7,6 +9,9 @@ export type Meeting = {
   status: MeetingStatus;
   failureCode: MeetingFailureCode | null;
   failureReason: string | null;
+  chatAvailable: boolean;
+  chatSource: MeetingChatSource | null;
+  transcriptRagStatus: TranscriptRagStatus | null;
   pendingChatStatus: string | null;
   createdAt: string;
   updatedAt: string;
@@ -64,9 +69,6 @@ export type RecordingSession = StoredRecordingSession & {
 export type MeetingChatCitation = {
   citationId: string;
   chunkId: string;
-  sourceType: string;
-  sectionType: string;
-  jsonPointer: string;
   segmentIds: string[];
   startMs: number | null;
   endMs: number | null;
@@ -118,7 +120,16 @@ export type ChatFeedbackCacheAction =
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 export type PipelineTraceStage = {
-  stage: "request_gate" | "query_interpretation" | "retrieval" | "evidence_validation" | "synthesis" | "answer_verification" | "output_policy" | "persistence";
+  stage:
+    | "request_gate"
+    | "retrieval"
+    | "agent_planning"
+    | "agent_tools"
+    | "agent_synthesis"
+    | "agent_review"
+    | "citation_validation"
+    | "output_policy"
+    | "persistence";
   status: string;
   durationMs: number;
   provider: string | null;
@@ -128,13 +139,14 @@ export type PipelineTraceStage = {
 
 export type PipelineTrace = {
   version: 1;
-  contract: "simple-rag.v1";
+  contract: "transcript-agent.v1";
   stages: PipelineTraceStage[];
 };
 
 export type MeetingChatMessageMetadata = {
   evidenceState?: ChatEvidenceState;
-  answerOriginKind?: "llm_synthesis" | "control";
+  answerOriginKind?: "llm_synthesis" | "extractive_fallback" | "control";
+  answerQuality?: "accepted" | "pending_review" | "needs_rewrite" | "incomplete" | "insufficient";
   provider?: string;
   model?: string;
   feedbackEligible?: boolean;
@@ -173,8 +185,21 @@ export type MeetingChatAcceptedResult = {
   turnId: string;
 };
 
+export type ChatProgressStep = {
+  stage: string;
+  message: string;
+  details?: JsonValue;
+};
+
 export type ChatStreamEvent =
-  | { type: "status"; turnId: string; stage: string; message: string }
+  | {
+      type: "status";
+      turnId: string;
+      stage: string;
+      message: string;
+      details?: JsonValue;
+      progress?: ChatProgressStep[];
+    }
   | { type: "token"; token: string }
   | { type: "done"; turnId: string; answer: string; assistantMessage?: MeetingChatMessage }
   | { type: "clarification"; turnId: string; message: string; assistantMessage?: MeetingChatMessage }
@@ -183,32 +208,10 @@ export type ChatStreamEvent =
   | { type: "error"; turnId: string; message: string }
   | { type: "connected"; status: string };
 
-export type MeetingChatResponse = {
-  answer: string;
-  evidenceState: ChatEvidenceState;
-  citations: MeetingChatCitation[];
-  message: MeetingChatMessage;
-};
-
 export type MeetingChatHistory = {
   meetingId: string;
   title: string;
   messages: MeetingChatMessage[];
-};
-
-export type MeetingIntelligenceResult = Record<string, unknown>;
-
-export type KnowledgeRecord = {
-  id: string;
-  type: string;
-  subtype: string;
-  data: Record<string, unknown>;
-  scope: string;
-  evidenceRefs: string[];
-  sourceRefs: string[];
-  derivedFrom: string[];
-  confidence: number;
-  status: string;
 };
 
 // ── Asset playback types ──

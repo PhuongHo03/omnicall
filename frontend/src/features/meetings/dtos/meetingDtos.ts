@@ -12,8 +12,7 @@ import type {
   MeetingChatHistory,
   MeetingChatMessage,
   MeetingChatMessageMetadata,
-  MeetingChatResponse,
-  MeetingIntelligenceResult,
+  TranscriptEntry,
 } from "../types/meetingTypes";
 
 type RawMeeting = {
@@ -22,6 +21,9 @@ type RawMeeting = {
   status?: unknown;
   failure_reason?: unknown;
   failure_code?: unknown;
+  chat_available?: unknown;
+  chat_source?: unknown;
+  transcript_rag_status?: unknown;
   pending_chat_status?: unknown;
   created_at?: unknown;
   updated_at?: unknown;
@@ -44,9 +46,6 @@ type RawAsset = {
 type RawChatCitation = {
   citation_id?: unknown;
   chunk_id?: unknown;
-  source_type?: unknown;
-  section_type?: unknown;
-  json_pointer?: unknown;
   citation_ids?: unknown;
   segment_ids?: unknown;
   start_ms?: unknown;
@@ -70,8 +69,9 @@ type RawChatMessage = {
 };
 
 const PIPELINE_STAGES = new Set([
-  "request_gate", "query_interpretation", "retrieval", "evidence_validation",
-  "synthesis", "answer_verification", "output_policy", "persistence",
+  "request_gate", "retrieval", "agent_planning", "agent_tools",
+  "agent_synthesis", "agent_review", "citation_validation",
+  "output_policy", "persistence",
 ]);
 
 function requireString(value: unknown, field: string): string {
@@ -112,6 +112,14 @@ function mapMeeting(raw: RawMeeting): Meeting {
     status: requireString(raw.status, "meeting.status") as Meeting["status"],
     failureCode: parseMeetingFailureCode(raw.failure_code),
     failureReason: nullableString(raw.failure_reason, "meeting.failure_reason"),
+    chatAvailable: raw.chat_available === true,
+    chatSource: raw.chat_source === "transcript_rag" ? raw.chat_source : null,
+    transcriptRagStatus: (
+      raw.transcript_rag_status === "building"
+      || raw.transcript_rag_status === "ready"
+      || raw.transcript_rag_status === "degraded"
+      || raw.transcript_rag_status === "failed"
+    ) ? raw.transcript_rag_status : null,
     pendingChatStatus: raw.pending_chat_status != null ? String(raw.pending_chat_status) : null,
     createdAt: requireString(raw.created_at, "meeting.created_at"),
     updatedAt: requireString(raw.updated_at, "meeting.updated_at"),
@@ -165,7 +173,6 @@ export function parseAsset(raw: unknown): MeetingAsset {
 export function buildChatPayload(question: string) {
   return {
     question: question.trim(),
-    language: typeof navigator === "undefined" ? undefined : navigator.language,
   };
 }
 
@@ -181,21 +188,6 @@ export function buildChatFeedbackPayload(rating: ChatFeedbackSelection, expected
 export function buildMeetingTitlePayload(title: string) {
   return {
     title: title.trim()
-  };
-}
-
-export function parseMeetingChatResponse(raw: unknown): MeetingChatResponse {
-  const response = raw as {
-    answer?: unknown;
-    evidence_state?: unknown;
-    citations?: unknown;
-    message?: unknown;
-  };
-  return {
-    answer: requireString(response.answer, "chat.answer"),
-    evidenceState: requireString(response.evidence_state, "chat.evidence_state") as MeetingChatResponse["evidenceState"],
-    citations: mapCitations(response.citations),
-    message: parseMeetingChatMessage(response.message)
   };
 }
 
@@ -280,7 +272,19 @@ function parsePublicChatMetadata(raw: unknown): MeetingChatMessageMetadata {
   const metadata: MeetingChatMessageMetadata = {};
   if (evidenceState) metadata.evidenceState = evidenceState;
   const origin = raw.answerOriginKind ?? raw.answer_origin_kind;
-  if (origin === "llm_synthesis" || origin === "control") metadata.answerOriginKind = origin;
+  if (
+    origin === "llm_synthesis"
+    || origin === "extractive_fallback"
+    || origin === "control"
+  ) metadata.answerOriginKind = origin;
+  const quality = raw.answerQuality ?? raw.answer_quality;
+  if (
+    quality === "accepted"
+    || quality === "pending_review"
+    || quality === "needs_rewrite"
+    || quality === "incomplete"
+    || quality === "insufficient"
+  ) metadata.answerQuality = quality;
   if (typeof raw.provider === "string") metadata.provider = raw.provider;
   if (typeof raw.model === "string") metadata.model = raw.model;
   assignBoolean(metadata, "feedbackEligible", raw.feedbackEligible ?? raw.feedback_eligible);
@@ -299,7 +303,9 @@ function parsePublicChatMetadata(raw: unknown): MeetingChatMessageMetadata {
 }
 
 function parsePipelineTrace(value: unknown): MeetingChatMessageMetadata["pipelineTrace"] | undefined {
-  if (!isRecord(value) || value.version !== 1 || value.contract !== "simple-rag.v1" || !Array.isArray(value.stages)) return undefined;
+  if (!isRecord(value) || !Array.isArray(value.stages)) return undefined;
+  const isTranscriptAgent = value.version === 1 && value.contract === "transcript-agent.v1";
+  if (!isTranscriptAgent) return undefined;
   const stages = value.stages.slice(0, 16).flatMap((item) => {
     if (!isRecord(item) || typeof item.stage !== "string" || !PIPELINE_STAGES.has(item.stage) || typeof item.status !== "string") return [];
     if (!isJsonValue(item.details)) return [];
@@ -312,7 +318,11 @@ function parsePipelineTrace(value: unknown): MeetingChatMessageMetadata["pipelin
       details: item.details,
     }];
   });
-  return { version: 1, contract: "simple-rag.v1", stages };
+  return {
+    version: 1,
+    contract: "transcript-agent.v1",
+    stages,
+  };
 }
 
 function isJsonValue(value: unknown): value is import("../types/meetingTypes").JsonValue {
@@ -321,12 +331,6 @@ function isJsonValue(value: unknown): value is import("../types/meetingTypes").J
   if (Array.isArray(value)) return value.every(isJsonValue);
   if (isRecord(value)) return Object.values(value).every(isJsonValue);
   return false;
-}
-
-function assignNonNegativeNumber<T extends object, K extends keyof T>(target: T, key: K, value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-    target[key] = value as T[K];
-  }
 }
 
 function parseEvidenceState(value: unknown): ChatEvidenceState | undefined {
@@ -409,13 +413,10 @@ function mapCitations(raw: unknown): MeetingChatCitation[] {
     return {
       citationId: requireString(citationId, "chat_citation.citation_id"),
       chunkId: requireString(citation.chunk_id, "chat_citation.chunk_id"),
-      sourceType: requireString(citation.source_type, "chat_citation.source_type"),
-      sectionType: requireString(citation.section_type, "chat_citation.section_type"),
-      jsonPointer: requireString(citation.json_pointer, "chat_citation.json_pointer"),
       segmentIds: stringList(citation.segment_ids, "chat_citation.segment_ids"),
       startMs: nullableNumber(citation.start_ms, "chat_citation.start_ms"),
       endMs: nullableNumber(citation.end_ms, "chat_citation.end_ms"),
-      quote: requireString(citation.quote ?? citation.text, "chat_citation.quote")
+      quote: requireString(citation.quote ?? citation.text, "chat_citation.quote"),
     };
   });
 }
@@ -424,30 +425,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function parseMeetingIntelligenceResult(raw: unknown): MeetingIntelligenceResult {
-  if (!isRecord(raw)) {
-    throw new Error("Invalid meeting intelligence result.");
+export function parseMeetingTranscript(raw: unknown): TranscriptEntry[] {
+  if (!isRecord(raw) || !Array.isArray(raw.entries)) {
+    throw new Error("Invalid meeting transcript.");
   }
-  if (raw.schemaVersion === "meeting-intelligence-result.v2") {
-    const knowledge = raw.knowledge;
-    const evidence = raw.evidence;
-    if (!isRecord(knowledge) || !Array.isArray(knowledge.records)) {
-      throw new Error("Invalid v2 knowledge records.");
+  return raw.entries.map((value) => {
+    if (!isRecord(value)) {
+      throw new Error("Invalid transcript entry.");
     }
-    if (!isRecord(evidence) || !Array.isArray(evidence.items)) {
-      throw new Error("Invalid v2 evidence items.");
-    }
-    const evidenceIds = new Set(
-      evidence.items.filter(isRecord).map((item) => item.id).filter((id): id is string => typeof id === "string")
-    );
-    for (const record of knowledge.records) {
-      if (!isRecord(record) || typeof record.id !== "string" || typeof record.type !== "string" || typeof record.subtype !== "string") {
-        throw new Error("Invalid v2 knowledge record envelope.");
-      }
-      if (!Array.isArray(record.evidenceRefs) || record.evidenceRefs.some((id) => typeof id !== "string" || !evidenceIds.has(id))) {
-        throw new Error(`Invalid evidence references for record ${record.id}.`);
-      }
-    }
-  }
-  return raw;
+    return {
+      id: requireString(value.id, "transcript.id"),
+      speaker: requireString(value.speaker, "transcript.speaker"),
+      startMs: nullableNumber(value.start_ms, "transcript.start_ms") ?? 0,
+      endMs: nullableNumber(value.end_ms, "transcript.end_ms") ?? 0,
+      text: requireString(value.text, "transcript.text"),
+    };
+  });
 }

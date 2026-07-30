@@ -27,7 +27,6 @@ from backend.providers.contracts.voice import (
     AudioPreprocessingResult,
     AudioPreprocessor,
     DiarizationProvider,
-    SpeakerTurn,
     SpeechRegion,
     VADProvider,
 )

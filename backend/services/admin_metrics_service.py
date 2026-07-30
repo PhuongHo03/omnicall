@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from backend.configs.settings import Settings, get_settings
 from backend.dtos.admin_dto import (
     AdminMetricResponse,
@@ -18,6 +20,7 @@ from backend.providers.prometheus_provider import (
     PrometheusTarget,
     get_prometheus_provider,
 )
+from backend.repositories.auth_repository import AuditEventRepository
 
 
 METRIC_QUERIES = [
@@ -106,6 +109,20 @@ METRIC_QUERIES = [
         "query": "sum(rabbitmq_consumers)",
     },
     {
+        "name": "chat_worker_backlog",
+        "label": "Chat worker backlog",
+        "category": "queue",
+        "unit": "count",
+        "query": 'sum(rabbitmq_queue_messages{queue="chat-processing"})',
+    },
+    {
+        "name": "chat_worker_consumers",
+        "label": "Healthy chat worker consumers",
+        "category": "queue",
+        "unit": "count",
+        "query": 'sum(rabbitmq_queue_consumers{queue="chat-processing"})',
+    },
+    {
         "name": "minio_capacity_usable",
         "label": "MinIO usable capacity",
         "category": "storage",
@@ -161,15 +178,17 @@ class AdminMetricsService:
     def __init__(
         self,
         *,
+        session: Session | None = None,
         prometheus_provider: PrometheusProvider | None = None,
         cache_provider: JsonCacheProvider | None = None,
         settings: Settings | None = None,
     ) -> None:
+        self.session = session
         self.settings = settings or get_settings()
         self.prometheus_provider = prometheus_provider or get_prometheus_provider()
         self.cache_provider = cache_provider or get_json_cache_provider()
 
-    def get_metrics(self) -> AdminMetricsResponse:
+    def get_metrics(self, *, user_id: str | None = None) -> AdminMetricsResponse:
         cached = self._read_cache()
         if cached is not None:
             cached["cache"] = {
@@ -177,11 +196,25 @@ class AdminMetricsService:
                 "key": self.settings.admin_metrics_cache_key,
                 "ttl_seconds": self.settings.admin_metrics_cache_ttl_seconds,
             }
-            return AdminMetricsResponse.model_validate(cached)
+            response = AdminMetricsResponse.model_validate(cached)
+            self._record_access(user_id)
+            return response
 
         response = self._build_response(cache_hit=False)
         self._write_cache(response)
+        self._record_access(user_id)
         return response
+
+    def _record_access(self, user_id: str | None) -> None:
+        if self.session is None or user_id is None:
+            return
+        AuditEventRepository(self.session).create(
+            event_type="admin.metrics.access",
+            outcome="success",
+            user_id=user_id,
+            resource_type="admin_metrics",
+        )
+        self.session.commit()
 
     def _build_response(self, *, cache_hit: bool) -> AdminMetricsResponse:
         targets = self._load_targets()
@@ -263,7 +296,3 @@ def _target_response(target: PrometheusTarget) -> AdminMetricsTargetResponse:
         last_scrape=target.last_scrape,
         last_error=target.last_error,
     )
-
-
-def get_admin_metrics_service() -> AdminMetricsService:
-    return AdminMetricsService()

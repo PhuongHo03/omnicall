@@ -12,10 +12,9 @@ from backend.models import (
     ChatTurn,
     Meeting,
     MeetingAsset,
-    MeetingChunkRecord,
-    MeetingIntelligenceResult,
-    MeetingRetrievalSnapshot,
-    MeetingTranscriptWindow,
+    TranscriptRAGChunk,
+    TranscriptRAGIndex,
+    TranscriptRAGSegment,
     User,
 )
 

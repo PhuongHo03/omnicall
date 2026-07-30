@@ -4,9 +4,18 @@ import type { ChatStreamEvent } from "../types/meetingTypes";
 export function parseChatStreamEvent(value: unknown): ChatStreamEvent | null {
   if (!isRecord(value) || typeof value.type !== "string") return null;
   if (value.type === "status") {
-    return typeof value.turnId === "string" && typeof value.stage === "string" && typeof value.message === "string"
-      ? { type: "status", turnId: value.turnId, stage: value.stage, message: value.message }
-      : null;
+    if (typeof value.turnId !== "string" || typeof value.stage !== "string" || typeof value.message !== "string") return null;
+    if (value.details !== undefined && !isJsonValue(value.details)) return null;
+    const progress = parseProgress(value.progress);
+    if (progress === null) return null;
+    return {
+      type: "status",
+      turnId: value.turnId,
+      stage: value.stage,
+      message: value.message,
+      ...(value.details !== undefined ? { details: value.details } : {}),
+      ...(progress.length > 0 ? { progress } : {}),
+    };
   }
   if (value.type === "token") return typeof value.token === "string" ? { type: "token", token: value.token } : null;
   if (value.type === "done") {
@@ -35,4 +44,35 @@ function withAssistantMessage<T extends ChatStreamEvent>(event: T, value: unknow
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isJsonValue(value: unknown): value is import("../types/meetingTypes").JsonValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  return isRecord(value) && Object.values(value).every(isJsonValue);
+}
+
+function parseProgress(
+  value: unknown,
+): import("../types/meetingTypes").ChatProgressStep[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 16) return null;
+  const progress: import("../types/meetingTypes").ChatProgressStep[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item)
+      || typeof item.stage !== "string"
+      || typeof item.message !== "string"
+      || (item.details !== undefined && !isJsonValue(item.details))
+    ) {
+      return null;
+    }
+    progress.push({
+      stage: item.stage,
+      message: item.message,
+      ...(item.details !== undefined ? { details: item.details } : {}),
+    });
+  }
+  return progress;
 }

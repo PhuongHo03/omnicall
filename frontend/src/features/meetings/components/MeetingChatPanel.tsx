@@ -8,6 +8,7 @@ import { ChatMessageBubble } from "./ChatMessageBubble";
 
 type MeetingChatPanelProps = {
   disabled: boolean;
+  notice?: string;
   messages: MeetingChatMessage[];
   question: string;
   onQuestionChange: (question: string) => void;
@@ -21,6 +22,7 @@ type MeetingChatPanelProps = {
 
 export function MeetingChatPanel({
   disabled,
+  notice,
   messages,
   onQuestionChange,
   onSubmitQuestion,
@@ -50,6 +52,9 @@ export function MeetingChatPanel({
       <div className="chat-panel__header">
         <h2>Meeting chat</h2>
       </div>
+      {notice ? (
+        <p className="chat-panel__notice" role="status">{notice}</p>
+      ) : null}
 
       <div className="chat-thread" ref={threadRef} aria-live="polite">
         {messages.length === 0 ? (

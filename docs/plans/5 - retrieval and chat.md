@@ -135,8 +135,7 @@
   - PostgreSQL authoritative scope checks for Milvus hits before chunks are used as evidence.
   - `POST /api/meetings/{meetingId}/chat` and `GET /api/meetings/{meetingId}/chat`, with one public chat thread per meeting.
   - Cited assistant responses with retrieved chunk IDs, processed-section pointers, transcript ranges, and evidence state.
-  - LLMProvider answer generation with local retrieval-summary fallback on provider failure.
-  - Chat metadata records the effective LLM provider/model that actually generated the answer, so endpoint/API-first operation is visible even when an Ollama fallback wrapper is configured.
+  - LLMProvider answer generation and provider/model metadata. *(The retired local model fallback was removed in Phase 51.)*
 - The frontend chat slice is implemented:
   - Chatbot-style meeting workspace with the meeting history/create controls in a left sidebar.
   - `MeetingActionPanel` for one-file intake, recording, process/retry, and progress display.
@@ -152,7 +151,7 @@
 - MVP retrieval indexing persists authoritative chunk records and local embeddings in PostgreSQL first, then upserts derived vectors to Milvus.
 - Chunk metadata stores `tokenCount` instead of a token range for the first slice.
 - Chat uses Milvus vector search when available and falls back to PostgreSQL ranking when the vector index is unavailable or empty.
-- LLM selection preserves the configured priority: API/private endpoint primary first, then Ollama fallback only when the primary provider fails.
+- The initial multi-provider priority was superseded in Phase 51 by one configured generative LLM endpoint.
 - Frontend chat is displayed under the processed JSON result in the main workspace; source-opening/navigation remains a later UX improvement after richer transcript/insight reader screens exist.
 - Frontend and backend now follow one meeting asset per analysis lineage: retry processing reuses the uploaded asset, and a different file requires creating a new meeting.
 - Phase 5 established the RAG storage/search/chat flow. Phase 5.5 replaces the temporary embedding path with local Ollama text embeddings and adds rerank.

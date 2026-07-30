@@ -91,7 +91,6 @@ class AdminOperationalLogEventResponse(BaseModel):
     effectiveModel: str | None = None
     originProvider: str | None = None
     originModel: str | None = None
-    fallbackUsed: bool | None = None
     durationMs: int | None = None
     details: dict = Field(default_factory=dict)
     errorType: str | None = None

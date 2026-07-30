@@ -14,31 +14,67 @@ def post_json(*, base_url: str, path: str, payload: dict[str, Any], timeout_seco
     url = urljoin(ensure_trailing_slash(base_url), path)
     request = Request(url, data=json.dumps(payload).encode("utf-8"), headers=_headers(api_key), method="POST")
     attempts = max(1, max_retries + 1)
+    deadline = time.monotonic() + max(0.001, timeout_seconds)
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise LLMProviderError(
+                "LLM provider attempt deadline exhausted.",
+                retryable=True,
+                code="llm_attempt_deadline_exhausted",
+            ) from last_error
         try:
-            with urlopen(request, timeout=timeout_seconds) as response:
+            with urlopen(request, timeout=remaining) as response:
                 return json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
             retryable = exc.code >= 500 or exc.code == 429
             last_error = exc
             if not retryable or attempt >= attempts:
-                raise LLMProviderError(f"LLM provider request failed: HTTP {exc.code}", retryable=retryable) from exc
+                raise LLMProviderError(
+                    f"LLM provider request failed: HTTP {exc.code}",
+                    retryable=retryable,
+                    code=f"llm_http_{exc.code}",
+                ) from exc
         except (URLError, TimeoutError) as exc:
             last_error = exc
             if attempt >= attempts:
-                raise LLMProviderError(f"LLM provider request failed: {exc}", retryable=True) from exc
+                raise LLMProviderError(
+                    f"LLM provider request failed: {exc}",
+                    retryable=True,
+                    code="llm_transport_error",
+                ) from exc
         except json.JSONDecodeError as exc:
-            raise LLMProviderError("LLM provider response was not valid JSON.", retryable=False) from exc
-        time.sleep(retry_backoff_seconds * attempt)
-    raise LLMProviderError(f"LLM provider request failed: {last_error}", retryable=True)
+            raise LLMProviderError(
+                "LLM provider response was not valid JSON.",
+                retryable=False,
+                code="llm_response_invalid_json",
+            ) from exc
+        backoff = retry_backoff_seconds * attempt
+        remaining = deadline - time.monotonic()
+        if backoff >= remaining:
+            raise LLMProviderError(
+                "LLM provider attempt deadline exhausted before retry.",
+                retryable=True,
+                code="llm_attempt_deadline_exhausted",
+            ) from last_error
+        time.sleep(backoff)
+    raise LLMProviderError(
+        f"LLM provider request failed: {last_error}",
+        retryable=True,
+        code="llm_transport_error",
+    )
 
 
 def parse_json_content(content: str) -> dict[str, Any]:
     try:
         parsed = json.loads(content)
     except json.JSONDecodeError as exc:
-        raise LLMProviderError("LLM provider response was not valid JSON.", retryable=False) from exc
+        raise LLMProviderError(
+            "LLM provider response was not valid JSON.",
+            retryable=False,
+            code="llm_content_invalid_json",
+        ) from exc
     if not isinstance(parsed, dict):
         raise LLMProviderError("LLM provider response JSON must be an object.", retryable=False)
     return parsed

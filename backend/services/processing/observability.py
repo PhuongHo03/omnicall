@@ -15,13 +15,3 @@ def asset_log_context(asset) -> dict:
         "sizeBytes": asset.size_bytes,
         "objectKey": asset.object_key,
     }
-
-
-def job_log_context(meeting) -> dict:
-    return {
-        "id": meeting.id,
-        "attempt": meeting.attempts,
-        "queue": "meeting-processing",
-        "taskName": "omnicall.processing.process_meeting",
-        "status": str(meeting.status),
-    }

@@ -7,18 +7,19 @@ from backend.configs.settings import Settings, get_settings
 from backend.models.meeting_models import (
     ChatMessage,
     Meeting,
-    MeetingChunkRecord,
-    MeetingIntelligenceResult,
 )
 from backend.providers.cache_provider import CacheProviderError, JsonCacheProvider, get_json_cache_provider
 from backend.providers.lock_provider import RedisLockProvider, get_redis_lock_provider
 from backend.providers.queue_provider import ProcessingQueueProvider, get_processing_queue_provider
 from backend.providers.storage_provider import ObjectStorageProvider
-from backend.providers.vector_provider import VectorProvider, get_vector_provider
 from backend.repositories.auth_repository import AuditEventRepository
 from backend.repositories.meeting_repository import MeetingRepository
 from backend.services.operational_log_service import OperationalLogService
 from backend.utils.exceptions import ApplicationError
+from backend.transcript_rag.providers.vector_provider import (
+    TranscriptVectorProvider,
+    get_transcript_vector_provider,
+)
 
 
 class AdminMeetingService:
@@ -26,7 +27,7 @@ class AdminMeetingService:
         self,
         session: Session,
         storage_provider: ObjectStorageProvider,
-        vector_provider: VectorProvider | None = None,
+        transcript_vector_provider: TranscriptVectorProvider | None = None,
         lock_provider: RedisLockProvider | None = None,
         queue_provider: ProcessingQueueProvider | None = None,
         cache_provider: JsonCacheProvider | None = None,
@@ -35,7 +36,9 @@ class AdminMeetingService:
     ) -> None:
         self.session = session
         self.storage_provider = storage_provider
-        self.vector_provider = vector_provider or get_vector_provider()
+        self.transcript_vector_provider = (
+            transcript_vector_provider or get_transcript_vector_provider()
+        )
         self.lock_provider = lock_provider or get_redis_lock_provider()
         self.queue_provider = queue_provider or get_processing_queue_provider()
         self.cache_provider = cache_provider or get_json_cache_provider()
@@ -116,8 +119,6 @@ class AdminMeetingService:
         object_keys = [asset.object_key for asset in meeting.assets]
         self._delete_vectors(meeting.id)
         self.session.execute(delete(ChatMessage).where(ChatMessage.meeting_id == meeting.id))
-        self.session.execute(delete(MeetingChunkRecord).where(MeetingChunkRecord.meeting_id == meeting.id))
-        self.session.execute(delete(MeetingIntelligenceResult).where(MeetingIntelligenceResult.meeting_id == meeting.id))
         for asset in list(meeting.assets):
             self.session.delete(asset)
         self.session.delete(meeting)
@@ -141,7 +142,7 @@ class AdminMeetingService:
 
     def _delete_vectors(self, meeting_id: str) -> None:
         try:
-            self.vector_provider.delete_meeting(meeting_id=meeting_id)
+            self.transcript_vector_provider.delete_meeting(meeting_id=meeting_id)
         except Exception as exc:
             raise ApplicationError(
                 503,

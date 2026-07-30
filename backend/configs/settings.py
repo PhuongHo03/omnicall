@@ -1,4 +1,5 @@
 from functools import lru_cache
+import os
 from urllib.parse import quote_plus
 
 from pydantic import Field, computed_field, field_validator, model_validator
@@ -50,7 +51,7 @@ class Settings(BaseSettings):
         default=100,
         alias="PROCESSING_RECONCILIATION_BATCH_SIZE",
     )
-    chat_turn_lease_seconds: int = Field(default=300, ge=30, le=1800, alias="CHAT_TURN_LEASE_SECONDS")
+    chat_turn_lease_seconds: int = Field(default=420, ge=30, le=1800, alias="CHAT_TURN_LEASE_SECONDS")
 
     minio_host: str = Field(default="minio", alias="MINIO_HOST")
     minio_port: int = Field(default=9000, alias="MINIO_PORT")
@@ -116,41 +117,57 @@ class Settings(BaseSettings):
         alias="EMBEDDING_RETRY_BACKOFF_SECONDS",
     )
     embedding_contract_version: str = Field(default="v1", alias="EMBEDDING_CONTRACT_VERSION")
-    rerank_top_k: int = Field(default=12, alias="RERANK_TOP_K")
-    rerank_output_k: int = Field(default=6, alias="RERANK_OUTPUT_K")
-    rerank_timeout_seconds: float = Field(default=30.0, alias="RERANK_TIMEOUT_SECONDS")
-    retrieval_fallback_candidate_limit: int = Field(default=48, alias="RETRIEVAL_FALLBACK_CANDIDATE_LIMIT")
-    retrieval_trigram_threshold: float = Field(default=0.12, alias="RETRIEVAL_TRIGRAM_THRESHOLD")
+    transcript_rag_rerank_timeout_seconds: float = Field(
+        default=30.0, alias="TRANSCRIPT_RAG_RERANK_TIMEOUT_SECONDS"
+    )
+    transcript_rag_lexical_threshold: float = Field(
+        default=0.12, alias="TRANSCRIPT_RAG_LEXICAL_THRESHOLD"
+    )
     guardrail_model: str = Field(default="llama-guard3:1b", alias="GUARDRAIL_MODEL")
-    guardrail_timeout_seconds: float = Field(default=20.0, alias="GUARDRAIL_TIMEOUT_SECONDS")
-    guardrail_max_retries: int = Field(default=1, alias="GUARDRAIL_MAX_RETRIES")
+    guardrail_timeout_seconds: float = Field(default=60.0, alias="GUARDRAIL_TIMEOUT_SECONDS")
+    guardrail_max_retries: int = Field(default=0, alias="GUARDRAIL_MAX_RETRIES")
     guardrail_input_enabled: bool = Field(default=True, alias="GUARDRAIL_INPUT_ENABLED")
     guardrail_output_enabled: bool = Field(default=True, alias="GUARDRAIL_OUTPUT_ENABLED")
     guardrail_strict_mode: bool = Field(default=False, alias="GUARDRAIL_STRICT_MODE")
     guardrail_pii_redaction_enabled: bool = Field(default=True, alias="GUARDRAIL_PII_REDACTION_ENABLED")
-    vector_provider: str = Field(default="milvus", alias="VECTOR_PROVIDER")
+    transcript_rag_vector_provider: str = Field(
+        default="milvus", alias="TRANSCRIPT_RAG_VECTOR_PROVIDER"
+    )
     milvus_host: str = Field(default="milvus", alias="MILVUS_HOST")
     milvus_port: int = Field(default=19530, alias="MILVUS_PORT")
-    milvus_collection: str = Field(default="meeting_chunks", alias="MILVUS_COLLECTION")
 
-    llm_provider: str = Field(default="endpoint", alias="LLM_PROVIDER")
-    llm_api_base_url: str = Field(default="http://localhost:8001/v1", alias="LLM_API_BASE_URL")
-    llm_api_key: str = Field(default="", alias="LLM_API_KEY")
-    llm_model: str = Field(default="", alias="LLM_MODEL")
-    llm_endpoint_compatibility: str = Field(default="openai", alias="LLM_ENDPOINT_COMPATIBILITY")
-    llm_timeout_seconds: float = Field(default=60.0, alias="LLM_TIMEOUT_SECONDS")
-    llm_max_retries: int = Field(default=1, alias="LLM_MAX_RETRIES")
-    llm_retry_backoff_seconds: float = Field(default=0.2, alias="LLM_RETRY_BACKOFF_SECONDS")
-    llm_fallback_provider: str = Field(default="ollama", alias="LLM_FALLBACK_PROVIDER")
+    llm_endpoint_base_url: str = Field(
+        default="http://localhost:8001/v1", min_length=1, alias="LLM_ENDPOINT_BASE_URL"
+    )
+    llm_endpoint_model: str = Field(
+        default="default", min_length=1, alias="LLM_ENDPOINT_MODEL"
+    )
+    llm_endpoint_api_key: str = Field(default="", alias="LLM_ENDPOINT_API_KEY")
+    llm_endpoint_compatibility: str = Field(
+        default="openai", alias="LLM_ENDPOINT_COMPATIBILITY"
+    )
+    llm_endpoint_context_capacity: int = Field(
+        default=16384, gt=0, alias="LLM_ENDPOINT_CONTEXT_CAPACITY"
+    )
+    llm_endpoint_output_capacity: int = Field(
+        default=4096, gt=0, alias="LLM_ENDPOINT_OUTPUT_CAPACITY"
+    )
+    llm_endpoint_timeout_seconds: float = Field(
+        default=60.0, gt=0, alias="LLM_ENDPOINT_TIMEOUT_SECONDS"
+    )
+    llm_endpoint_max_retries: int = Field(
+        default=1, ge=0, alias="LLM_ENDPOINT_MAX_RETRIES"
+    )
+    llm_endpoint_retry_backoff_seconds: float = Field(
+        default=0.2, ge=0, alias="LLM_ENDPOINT_RETRY_BACKOFF_SECONDS"
+    )
+    llm_endpoint_concurrency: int = Field(
+        default=4, gt=0, alias="LLM_ENDPOINT_CONCURRENCY"
+    )
+    llm_endpoint_supports_reasoning_control: bool = Field(
+        default=False, alias="LLM_ENDPOINT_SUPPORTS_REASONING_CONTROL"
+    )
     ollama_base_url: str = Field(default="http://ollama:11434", alias="OLLAMA_BASE_URL")
-    ollama_model: str = Field(default="qwen2.5:1.5b", alias="OLLAMA_MODEL")
-    ollama_llm_timeout_seconds: float = Field(default=600.0, alias="OLLAMA_LLM_TIMEOUT_SECONDS")
-    ollama_context_length: int = Field(default=8192, alias="OLLAMA_CONTEXT_LENGTH")
-    ollama_max_output_tokens: int = Field(default=1024, alias="OLLAMA_MAX_OUTPUT_TOKENS")
-    extraction_window_target_tokens: int = Field(default=2000, alias="EXTRACTION_WINDOW_TARGET_TOKENS")
-    extraction_window_hard_limit_tokens: int = Field(default=2800, alias="EXTRACTION_WINDOW_HARD_LIMIT_TOKENS")
-    extraction_window_overlap_segments: int = Field(default=1, alias="EXTRACTION_WINDOW_OVERLAP_SEGMENTS")
-    extraction_window_max_workers: int = Field(default=4, alias="EXTRACTION_WINDOW_MAX_WORKERS")
     prometheus_url: str = Field(default="http://prometheus:9090", alias="PROMETHEUS_URL")
 
     # Rate limiting
@@ -175,17 +192,90 @@ class Settings(BaseSettings):
     circuit_breaker_failure_threshold: int = Field(default=5, alias="CIRCUIT_BREAKER_FAILURE_THRESHOLD")
     circuit_breaker_recovery_seconds: int = Field(default=30, alias="CIRCUIT_BREAKER_RECOVERY_SECONDS")
 
-    # Simple Evidence-First RAG. Contract versions are source constants.
-    default_chat_language: str = Field(default="en", alias="DEFAULT_CHAT_LANGUAGE")
-    rag_query_interpretation_timeout_seconds: float = Field(default=15.0, ge=0.1, le=60.0, alias="RAG_QUERY_INTERPRETATION_TIMEOUT_SECONDS")
-    rag_evidence_retrieval_timeout_seconds: float = Field(default=20.0, ge=0.1, le=120.0, alias="RAG_EVIDENCE_RETRIEVAL_TIMEOUT_SECONDS")
-    rag_synthesis_primary_timeout_seconds: float = Field(default=60.0, ge=0.1, le=300.0, alias="RAG_SYNTHESIS_PRIMARY_TIMEOUT_SECONDS")
-    rag_synthesis_fallback_timeout_seconds: float = Field(default=40.0, ge=0.1, le=300.0, alias="RAG_SYNTHESIS_FALLBACK_TIMEOUT_SECONDS")
-    rag_finalization_reserve_seconds: float = Field(default=15.0, ge=1.0, le=120.0, alias="RAG_FINALIZATION_RESERVE_SECONDS")
-    rag_chat_turn_timeout_seconds: float = Field(default=150.0, ge=10.0, le=900.0, alias="RAG_CHAT_TURN_TIMEOUT_SECONDS")
-    rag_synthesis_contract_retries: int = Field(default=1, ge=1, le=1, alias="RAG_SYNTHESIS_CONTRACT_RETRIES")
-    llm_reasoning_mode: str = Field(default="disabled", alias="LLM_REASONING_MODE")
+    # Agent Transcript RAG. Contract versions are source constants.
+    chat_turn_timeout_seconds: float = Field(
+        default=300.0, ge=10.0, le=900.0, alias="CHAT_TURN_TIMEOUT_SECONDS"
+    )
     llm_prompt_data_policy: str = Field(default="trusted", alias="LLM_PROMPT_DATA_POLICY")
+    transcript_rag_enabled: bool = Field(default=True, alias="TRANSCRIPT_RAG_ENABLED")
+    transcript_rag_chat_enabled: bool = Field(default=True, alias="TRANSCRIPT_RAG_CHAT_ENABLED")
+    transcript_rag_milvus_collection: str = Field(
+        default="meeting_transcript_chunks",
+        min_length=1,
+        alias="TRANSCRIPT_RAG_MILVUS_COLLECTION",
+    )
+    transcript_rag_chunk_target_tokens: int = Field(
+        default=420, ge=64, le=4000, alias="TRANSCRIPT_RAG_CHUNK_TARGET_TOKENS"
+    )
+    transcript_rag_chunk_hard_limit_tokens: int = Field(
+        default=560, ge=96, le=6000, alias="TRANSCRIPT_RAG_CHUNK_HARD_LIMIT_TOKENS"
+    )
+    transcript_rag_chunk_overlap_segments: int = Field(
+        default=1, ge=0, le=8, alias="TRANSCRIPT_RAG_CHUNK_OVERLAP_SEGMENTS"
+    )
+    transcript_rag_candidate_limit: int = Field(
+        default=40, ge=4, le=200, alias="TRANSCRIPT_RAG_CANDIDATE_LIMIT"
+    )
+    transcript_rag_rerank_output_k: int = Field(
+        default=8, ge=1, le=40, alias="TRANSCRIPT_RAG_RERANK_OUTPUT_K"
+    )
+    transcript_rag_context_max_chunks: int = Field(
+        default=12, ge=1, le=40, alias="TRANSCRIPT_RAG_CONTEXT_MAX_CHUNKS"
+    )
+    transcript_rag_answer_context_max_chars: int = Field(
+        default=8000,
+        ge=1000,
+        le=24000,
+        alias="TRANSCRIPT_RAG_ANSWER_CONTEXT_MAX_CHARS",
+    )
+    transcript_rag_answer_max_output_tokens: int = Field(
+        default=1200,
+        ge=64,
+        le=2048,
+        alias="TRANSCRIPT_RAG_ANSWER_MAX_OUTPUT_TOKENS",
+    )
+    transcript_rag_answer_attempt_timeout_seconds: float = Field(
+        default=180.0,
+        ge=10.0,
+        le=600.0,
+        alias="TRANSCRIPT_RAG_ANSWER_ATTEMPT_TIMEOUT_SECONDS",
+    )
+    transcript_rag_answer_stage_deadline_seconds: float = Field(
+        default=300.0,
+        ge=30.0,
+        le=900.0,
+        alias="TRANSCRIPT_RAG_ANSWER_STAGE_DEADLINE_SECONDS",
+    )
+    transcript_rag_answer_repair_count: int = Field(
+        default=1,
+        ge=0,
+        le=2,
+        alias="TRANSCRIPT_RAG_ANSWER_REPAIR_COUNT",
+    )
+    transcript_rag_agent_max_rounds: int = Field(
+        default=2,
+        ge=1,
+        le=3,
+        alias="TRANSCRIPT_RAG_AGENT_MAX_ROUNDS",
+    )
+    transcript_rag_agent_max_tool_calls: int = Field(
+        default=4,
+        ge=1,
+        le=8,
+        alias="TRANSCRIPT_RAG_AGENT_MAX_TOOL_CALLS",
+    )
+    transcript_rag_agent_max_goals: int = Field(
+        default=4,
+        ge=1,
+        le=6,
+        alias="TRANSCRIPT_RAG_AGENT_MAX_GOALS",
+    )
+    transcript_rag_agent_max_evidence_chunks: int = Field(
+        default=10,
+        ge=2,
+        le=20,
+        alias="TRANSCRIPT_RAG_AGENT_MAX_EVIDENCE_CHUNKS",
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -202,21 +292,81 @@ class Settings(BaseSettings):
             raise ValueError("LLM_PROMPT_DATA_POLICY must be trusted or redact")
         return normalized
 
-    @field_validator("default_chat_language")
+    @field_validator("llm_endpoint_compatibility")
     @classmethod
-    def validate_default_chat_language(cls, value: str) -> str:
-        normalized = value.strip().replace("_", "-").split("-", 1)[0].casefold()
-        if normalized not in {"en", "vi"}:
-            raise ValueError("DEFAULT_CHAT_LANGUAGE must be en or vi")
+    def validate_endpoint_compatibility(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"openai", "custom-json"}:
+            raise ValueError(
+                "LLM_ENDPOINT_COMPATIBILITY must be openai or custom-json"
+            )
         return normalized
 
-    @field_validator("llm_reasoning_mode")
+    @model_validator(mode="before")
     @classmethod
-    def validate_reasoning_mode(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if normalized not in {"disabled", "enabled"}:
-            raise ValueError("LLM_REASONING_MODE must be disabled or enabled")
-        return normalized
+    def reject_legacy_llm_environment(cls, values):
+        legacy = {
+            "LLM_PROVIDER", "LLM_API_BASE_URL", "LLM_API_KEY", "LLM_MODEL",
+            "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES",
+            "LLM_RETRY_BACKOFF_SECONDS", "LLM_FALLBACK_PROVIDER",
+            "LLM_REASONING_MODE",
+        }
+        supplied = {str(key).upper() for key in values} if isinstance(values, dict) else set()
+        present = sorted((legacy & supplied) | {key for key in legacy if key in os.environ})
+        if present:
+            raise ValueError("legacy LLM environment variables are not supported: " + ",".join(present))
+        return values
+
+    @model_validator(mode="after")
+    def validate_llm_registry(self) -> "Settings":
+        if self.llm_endpoint_output_capacity > self.llm_endpoint_context_capacity:
+            raise ValueError(
+                "LLM_ENDPOINT_OUTPUT_CAPACITY cannot exceed LLM_ENDPOINT_CONTEXT_CAPACITY"
+            )
+        if (
+            self.transcript_rag_chunk_hard_limit_tokens
+            < self.transcript_rag_chunk_target_tokens
+        ):
+            raise ValueError(
+                "TRANSCRIPT_RAG_CHUNK_HARD_LIMIT_TOKENS cannot be smaller than "
+                "TRANSCRIPT_RAG_CHUNK_TARGET_TOKENS"
+            )
+        if (
+            self.transcript_rag_rerank_output_k
+            > self.transcript_rag_candidate_limit
+        ):
+            raise ValueError(
+                "TRANSCRIPT_RAG_RERANK_OUTPUT_K cannot exceed "
+                "TRANSCRIPT_RAG_CANDIDATE_LIMIT"
+            )
+        return self
+
+    @property
+    def llm_provider_priority(self) -> tuple[str]:
+        return ("endpoint-primary",)
+
+    @property
+    def llm_provider_profiles(self) -> list[dict[str, object]]:
+        """Build the internal registry from simple, independently configurable settings."""
+        return [
+            {
+                "id": "endpoint-primary",
+                "kind": "endpoint",
+                "baseUrl": self.llm_endpoint_base_url,
+                "model": self.llm_endpoint_model,
+                "compatibility": self.llm_endpoint_compatibility,
+                "apiKeyEnv": (
+                    "LLM_ENDPOINT_API_KEY" if self.llm_endpoint_api_key else ""
+                ),
+                "contextCapacity": self.llm_endpoint_context_capacity,
+                "outputCapacity": self.llm_endpoint_output_capacity,
+                "requestTimeoutCapSeconds": self.llm_endpoint_timeout_seconds,
+                "maxRetries": self.llm_endpoint_max_retries,
+                "retryBackoffSeconds": self.llm_endpoint_retry_backoff_seconds,
+                "concurrency": self.llm_endpoint_concurrency,
+                "supportsReasoningControl": self.llm_endpoint_supports_reasoning_control,
+            },
+        ]
 
     @model_validator(mode="after")
     def validate_chat_turn_lease(self) -> "Settings":
@@ -229,12 +379,13 @@ class Settings(BaseSettings):
             self.embedding_timeout_seconds * embedding_attempts
             + embedding_backoff
         )
-        required_lease = max(
-            self.rag_chat_turn_timeout_seconds + 30,
-            embedding_deadline + 60,
+        guardrail_deadline = (
             max(0.1, self.guardrail_timeout_seconds)
             * (max(0, self.guardrail_max_retries) + 1)
-            + 30,
+        )
+        required_lease = max(
+            self.chat_turn_timeout_seconds + guardrail_deadline + 30,
+            embedding_deadline + 60,
         )
         if self.chat_turn_lease_seconds < required_lease:
             raise ValueError(
@@ -277,21 +428,55 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def simple_rag_runtime_summary(settings: Settings) -> dict[str, object]:
+def transcript_agent_runtime_summary(settings: Settings) -> dict[str, object]:
     """Return only non-secret effective settings for startup diagnostics."""
+    from backend.providers.llm.registry import parse_provider_profiles
+    profiles, _priority = parse_provider_profiles(
+        settings.llm_provider_profiles, settings.llm_provider_priority
+    )
     return {
-        "queryInterpretationTimeoutSeconds": settings.rag_query_interpretation_timeout_seconds,
-        "retrievalTimeoutSeconds": settings.rag_evidence_retrieval_timeout_seconds,
-        "synthesisPrimaryTimeoutSeconds": settings.rag_synthesis_primary_timeout_seconds,
-        "synthesisFallbackTimeoutSeconds": settings.rag_synthesis_fallback_timeout_seconds,
-        "finalizationReserveSeconds": settings.rag_finalization_reserve_seconds,
-        "chatTurnTimeoutSeconds": settings.rag_chat_turn_timeout_seconds,
-        "contractRetries": settings.rag_synthesis_contract_retries,
-        "reasoningMode": settings.llm_reasoning_mode,
+        "chatTurnTimeoutSeconds": settings.chat_turn_timeout_seconds,
         "embeddingTimeoutSeconds": settings.embedding_timeout_seconds,
         "embeddingMaxRetries": settings.embedding_max_retries,
         "promptDataPolicy": settings.llm_prompt_data_policy,
         "turnLeaseSeconds": settings.chat_turn_lease_seconds,
-        "pipelineContract": "simple-rag.v1",
-        "retrievalContract": "simple-retrieval.v1",
+        "transcriptRag": {
+            "enabled": settings.transcript_rag_enabled,
+            "chatEnabled": settings.transcript_rag_chat_enabled,
+            "collection": settings.transcript_rag_milvus_collection,
+            "chunkTargetTokens": settings.transcript_rag_chunk_target_tokens,
+            "chunkHardLimitTokens": settings.transcript_rag_chunk_hard_limit_tokens,
+            "chunkOverlapSegments": settings.transcript_rag_chunk_overlap_segments,
+            "candidateLimit": settings.transcript_rag_candidate_limit,
+            "rerankOutputK": settings.transcript_rag_rerank_output_k,
+            "contextMaxChunks": settings.transcript_rag_context_max_chunks,
+            "answerContextMaxChars": settings.transcript_rag_answer_context_max_chars,
+            "answerMaxOutputTokens": settings.transcript_rag_answer_max_output_tokens,
+            "answerAttemptTimeoutSeconds": (
+                settings.transcript_rag_answer_attempt_timeout_seconds
+            ),
+            "answerStageDeadlineSeconds": (
+                settings.transcript_rag_answer_stage_deadline_seconds
+            ),
+            "answerRepairCount": settings.transcript_rag_answer_repair_count,
+            "agentMaxRounds": settings.transcript_rag_agent_max_rounds,
+            "agentMaxToolCalls": settings.transcript_rag_agent_max_tool_calls,
+            "agentMaxGoals": settings.transcript_rag_agent_max_goals,
+            "agentMaxEvidenceChunks": (
+                settings.transcript_rag_agent_max_evidence_chunks
+            ),
+        },
+        "pipelineContract": "transcript-agent.v1",
+        "retrievalContract": "transcript-rag.v1",
+        "providerProfiles": [
+            {
+                "id": item.profile_id,
+                "kind": item.kind,
+                "model": item.model,
+                "contextCapacity": item.context_capacity,
+                "outputCapacity": item.output_capacity,
+                "profileDigest": item.profile_digest,
+            }
+            for item in profiles
+        ],
     }

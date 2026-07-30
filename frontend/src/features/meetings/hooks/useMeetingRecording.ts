@@ -17,7 +17,7 @@ import type {
   RecordingSession,
   StoredRecordingSession,
 } from "../types/meetingTypes";
-import { downloadBlob } from "../../../shared/utils/browserDownload";
+import { downloadBlob } from "../utils/browserDownload";
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"] as const;
 

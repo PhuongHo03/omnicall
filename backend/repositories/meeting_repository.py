@@ -5,7 +5,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.models.enums import MeetingStatus
-from backend.models.meeting_models import Meeting, MeetingAsset, MeetingIntelligenceResult
+from backend.models.meeting_models import Meeting, MeetingAsset
 
 
 class MeetingRepository:
@@ -123,44 +123,3 @@ class MeetingAssetRepository:
             MeetingAsset.idempotency_key == idempotency_key,
         )
         return self.session.scalars(statement).first()
-
-
-class MeetingIntelligenceResultRepository:
-    def __init__(self, session: Session) -> None:
-        self.session = session
-
-    def get_latest_for_meeting(self, meeting_id: str) -> MeetingIntelligenceResult | None:
-        statement = (
-            select(MeetingIntelligenceResult)
-            .where(MeetingIntelligenceResult.meeting_id == meeting_id)
-            .order_by(desc(MeetingIntelligenceResult.created_at))
-            .limit(1)
-        )
-        return self.session.scalars(statement).first()
-
-    def upsert(
-        self,
-        *,
-        meeting_id: str,
-        schema_version: str,
-        provider_name: str,
-        provider_model: str,
-        result_json: dict,
-    ) -> MeetingIntelligenceResult:
-        existing = self.get_latest_for_meeting(meeting_id)
-        if existing and existing.schema_version == schema_version:
-            existing.provider_name = provider_name
-            existing.provider_model = provider_model
-            existing.result_json = result_json
-            self.session.flush()
-            return existing
-        result = MeetingIntelligenceResult(
-            meeting_id=meeting_id,
-            schema_version=schema_version,
-            provider_name=provider_name,
-            provider_model=provider_model,
-            result_json=result_json,
-        )
-        self.session.add(result)
-        self.session.flush()
-        return result
