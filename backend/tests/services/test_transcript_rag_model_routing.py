@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Semaphore
 
 from backend.configs.settings import Settings
+from backend.providers.contracts.llm import LLMProviderError
 from backend.transcript_rag.configs.settings import TranscriptRAGSettings
 from backend.transcript_rag.providers.llm_provider import (
     TranscriptAnswerExecutor,
@@ -29,7 +30,7 @@ class TranscriptRAGModelRoutingTestCase(unittest.TestCase):
     def test_endpoint_is_the_only_transcript_answer_provider(self) -> None:
         calls: list[str] = []
         endpoint = _SuccessfulProvider(
-            "openai-compatible",
+            "openai-chat-completions",
             "endpoint-model",
             calls,
         )
@@ -48,9 +49,9 @@ class TranscriptRAGModelRoutingTestCase(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(calls, ["openai-compatible"])
+        self.assertEqual(calls, ["openai-chat-completions"])
         self.assertEqual(result.profile_id, "endpoint-primary")
-        self.assertEqual(result.provider, "openai-compatible")
+        self.assertEqual(result.provider, "openai-chat-completions")
         self.assertEqual(
             [attempt.outcome for attempt in result.attempts],
             ["success"],
@@ -59,7 +60,7 @@ class TranscriptRAGModelRoutingTestCase(unittest.TestCase):
     def test_endpoint_failure_is_not_routed_to_another_model(self) -> None:
         calls: list[str] = []
         endpoint = _FailingProvider(
-            "openai-compatible",
+            "openai-chat-completions",
             "endpoint-model",
             calls,
         )
@@ -77,11 +78,88 @@ class TranscriptRAGModelRoutingTestCase(unittest.TestCase):
                 validator=lambda _payload: (),
             )
 
-        self.assertEqual(calls, ["openai-compatible"])
+        self.assertEqual(calls, ["openai-chat-completions"])
         self.assertEqual(
             [attempt.outcome for attempt in raised.exception.attempts],
             ["provider_error"],
         )
+
+    def test_invalid_endpoint_content_is_a_contract_error(self) -> None:
+        calls: list[str] = []
+        endpoint = _InvalidContentProvider(
+            "openai-responses",
+            "endpoint-model",
+            calls,
+        )
+        executor = TranscriptAnswerExecutor(
+            _candidate("endpoint-primary", endpoint),
+            settings=self.settings,
+            transcript_settings=self.transcript_settings,
+        )
+
+        with self.assertRaises(TranscriptAnswerProviderError) as raised:
+            executor.generate(
+                system_prompt="Use transcript evidence.",
+                user_prompt='{"evidence":[]}',
+                response_schema={"type": "object"},
+                validator=lambda _payload: (),
+            )
+
+        self.assertEqual(calls, ["openai-responses"])
+        self.assertEqual(
+            [attempt.outcome for attempt in raised.exception.attempts],
+            ["contract_error"],
+        )
+        self.assertEqual(
+            raised.exception.attempts[0].error_code,
+            "llm_content_invalid_json",
+        )
+        self.assertEqual(
+            raised.exception.attempts[0].validation_errors,
+            ("llm_content_invalid_json",),
+        )
+
+    def test_invalid_endpoint_content_uses_contract_repair_attempt(self) -> None:
+        settings = Settings(
+            _env_file=None,
+            CIRCUIT_BREAKER_ENABLED=False,
+            TRANSCRIPT_RAG_ANSWER_REPAIR_COUNT=1,
+            TRANSCRIPT_RAG_ANSWER_ATTEMPT_TIMEOUT_SECONDS=10,
+            TRANSCRIPT_RAG_ANSWER_STAGE_DEADLINE_SECONDS=30,
+        )
+        calls: list[str] = []
+        endpoint = _InvalidThenSuccessfulProvider(
+            "openai-responses",
+            "endpoint-model",
+            calls,
+        )
+        executor = TranscriptAnswerExecutor(
+            _candidate("endpoint-primary", endpoint),
+            settings=settings,
+            transcript_settings=TranscriptRAGSettings.from_app_settings(
+                settings
+            ),
+        )
+
+        result = executor.generate(
+            system_prompt="Use transcript evidence.",
+            user_prompt='{"evidence":[]}',
+            response_schema={"type": "object"},
+            validator=lambda payload: (
+                () if payload.get("spans") else ("spans_required",)
+            ),
+        )
+
+        self.assertEqual(
+            calls,
+            ["openai-responses", "openai-responses"],
+        )
+        self.assertEqual(
+            [attempt.outcome for attempt in result.attempts],
+            ["contract_error", "success"],
+        )
+        self.assertFalse(result.attempts[0].repair)
+        self.assertTrue(result.attempts[1].repair)
 
     def test_transcript_package_has_no_external_pipeline_runtime_dependency(
         self,
@@ -142,6 +220,35 @@ class _SuccessfulProvider:
 
     def generate_json(self, **_kwargs):
         self.calls.append(self.provider_name)
+        return {
+            "spans": [
+                {
+                    "text": "Verified transcript span.",
+                    "chunkId": "chunk-1",
+                }
+            ]
+        }
+
+
+class _InvalidContentProvider(_FailingProvider):
+    def generate_json(self, **_kwargs):
+        self.calls.append(self.provider_name)
+        raise LLMProviderError(
+            "endpoint returned prose instead of JSON",
+            retryable=False,
+            code="llm_content_invalid_json",
+        )
+
+
+class _InvalidThenSuccessfulProvider(_SuccessfulProvider):
+    def generate_json(self, **_kwargs):
+        self.calls.append(self.provider_name)
+        if len(self.calls) == 1:
+            raise LLMProviderError(
+                "endpoint returned incomplete JSON",
+                retryable=False,
+                code="llm_content_invalid_json",
+            )
         return {
             "spans": [
                 {

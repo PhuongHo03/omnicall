@@ -19,7 +19,7 @@ bounded LLM response schemas.
 | Temporary coordination | Redis |
 | Queue | RabbitMQ |
 | Vectors | Milvus |
-| Models | OpenAI-compatible generative endpoint; local ASR/embedding/rerank/guardrail |
+| Models | OpenAI-compatible Chat Completions/Responses endpoint; local ASR/embedding/rerank/guardrail |
 | Gateway/metrics | NGINX, Prometheus |
 
 ## Current Flow
@@ -48,6 +48,17 @@ Admin operational logs preserve typed provenance for rules, model providers and
 models, deterministic implementations, retrieval tools/resources, and actual
 contract versions. Expected policy blocks are warnings rather than execution
 errors.
+
+Chat requests are accepted as `processing`; durable turns terminate as
+`completed`, `blocked`, or `error`, exposed over SSE as `done`, `blocked`, or
+`error`. Model failures use the public `error` evidence state and retain
+`model_unavailable` or `model_response_invalid` as durable/Admin-visible error
+codes.
+
+The pending chat bubble exposes seven stable phases. Citation validation and
+output policy remain distinct trace stages but share the review message;
+skipped work is not emitted as live progress, and persistence is announced
+before the lease-revalidated terminal commit.
 
 ## Durable Model
 
@@ -130,5 +141,7 @@ docs/
 | 49 | Capability-routed compatibility pipeline | Superseded |
 | 50 | Role-aware execution profiles | Superseded |
 | 51 | Transcript-only hard cleanup | Done |
+| 52 | Frontend design system consolidation | Done |
 
-Phase 51 is the current architecture authority.
+Phase 51 remains the transcript/data-flow architecture authority. Phase 52 is
+the frontend visual-system authority.

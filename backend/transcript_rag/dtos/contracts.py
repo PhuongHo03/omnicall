@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend.dtos.chat_errors import ChatErrorCode
+
 
 @dataclass(frozen=True)
 class TranscriptChunkDraft:
@@ -40,6 +42,7 @@ class TranscriptRAGResult:
     pipeline_trace: dict[str, Any] = field(default_factory=dict)
     terminal_status: str = "completed"
     answer_quality: str = "accepted"
+    error_code: ChatErrorCode | None = None
 
 
 @dataclass(frozen=True)

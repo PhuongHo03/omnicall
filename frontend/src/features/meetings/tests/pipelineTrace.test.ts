@@ -50,6 +50,32 @@ describe("Transcript Agent pipeline trace", () => {
     expect(history.messages[0].metadata.pipelineTrace?.stages[1].stage).toBe("agent_review");
   });
 
+  it("keeps the public error evidence state while ignoring internal error codes", () => {
+    const history = parseMeetingChatHistory({
+      meeting_id: "meeting-1",
+      title: "Meeting",
+      messages: [{
+        id: "message-error",
+        role: "assistant",
+        content: "The language model service is currently unavailable.",
+        retrieved_chunk_ids: [],
+        citations: [],
+        feedback_rating: null,
+        feedback_revision: null,
+        created_at: "2026-07-30T00:00:00Z",
+        metadata: {
+          evidenceState: "error",
+          errorCode: "model_unavailable",
+          answerOriginKind: "control",
+          answerQuality: "insufficient",
+        },
+      }],
+    });
+
+    expect(history.messages[0].metadata.evidenceState).toBe("error");
+    expect(history.messages[0].metadata).not.toHaveProperty("errorCode");
+  });
+
   it("builds an in-progress trace from live SSE stages and ignores queued", () => {
     const requestGate = appendLivePipelineStage(undefined, "request_gate");
     const planning = appendLivePipelineStage(requestGate, "agent_planning");

@@ -35,7 +35,7 @@
 - [x] Load only completed paired turns before the current turn; filter pending, blocked, error, clarification, and orphan messages before applying the 6-turn/1,200-token limits.
 - [x] Preserve at most six complete citation IDs per prior assistant message and serialize history as untrusted JSON data.
 - [x] Run input guardrails on the raw question and again after a canonical rewrite.
-- [x] Resolve conversational references with a bounded resolver (`0.85` confidence, `15s` timeout); persist `clarification_needed` without calling retrieval/cache/memory when resolution is ambiguous.
+- [x] Resolve conversational references with a bounded resolver (`0.85` confidence, `15s` timeout); this historical resolver and its ambiguous-turn terminal branch were later retired by the transcript-only cleanup.
 - [x] Use the canonical question throughout fast path detection, query planning, tool execution, retrieval fallback, synthesis, cache, and memory matching.
 - [x] Keep history out of current-snapshot factual evidence. After reference resolution, request-scoped Agentic RAG receives the canonical question rather than replaying history into planning/synthesis.
 - [x] Support `LLM_PROMPT_DATA_POLICY=trusted|redact` with request-stable allowlisted placeholders for external LLM data.
@@ -76,7 +76,9 @@
 
 ### API, UI, security, and observability
 
-- [x] Keep the chat request contract additive; add `409 chat_busy`, `clarification_needed`, SSE `clarification`, and a persisted terminal assistant payload.
+- [x] Publish the committed cumulative progress snapshot with every live status event, so late or interrupted SSE consumers retain request-gate and earlier phases.
+- [x] Build the final trace with its persistence stage before inserting the assistant message, so the `Lưu kết quả` step survives commit and history refresh.
+- [x] Keep the chat request contract additive; add `409 chat_busy` and a persisted terminal assistant payload. The historical ambiguous-turn response/event contract was later retired.
 - [x] Return top-level `feedback_rating`/`feedback_revision` and an authoritative feedback response while retaining compatibility mapping for older metadata for one release.
 - [x] Hide feedback controls for streaming, blocked, error, fast-path, and clarification messages; expose accessible `aria-pressed`/disabled controls for eligible terminal answers.
 - [x] Keep raw thoughts, full plans/tool arguments, memory IDs, token internals, Redis keys, and internal errors out of public API/browser state.
@@ -86,7 +88,7 @@
 
 - [x] Reject directional claim role reversal using structured actor/target fields first and bounded English/Vietnamese active/passive text fallback; bump the verifier cache contract.
 - [x] Keep Vietnamese `họ tên` and uppercase `IT` standalone while preventing a real unresolved pronoun from being downgraded by an LLM; bump the resolver cache contract.
-- [x] Replace finite-list-only dependency gating with open-vocabulary classification for every question that has completed conversation history; fail closed to `clarification_needed` when dependency cannot be established safely.
+- [x] Replace finite-list-only dependency gating with open-vocabulary classification for every question that has completed conversation history; this historical dependency gate was later retired by the transcript-only Agent.
 - [x] Make the backend construct canonical questions from exact source/replacement spans in the raw question, so provider output cannot reorder actor, action, target, negation, or time; bump the resolver pipeline contract to `conversation-resolver.v4-structural-rewrite`.
 - [x] Require Agent Memory query embeddings to match the authoritative snapshot embedding identity, including fallback embeddings and caller-supplied vectors.
 - [x] Move active memory to `stale` on every rebuild with a prior snapshot, including retrieval-contract-only changes whose generation hash is unchanged.

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { Badge } from "../../../shared/components/Badge";
 import type {
   JsonValue,
   MeetingChatMessage,
@@ -49,7 +50,7 @@ export function PipelineTraceViewer({ isOpen, message, onToggle }: {
                     {presentation.tools.length > 0 ? (
                       <div className="flow__tools" aria-label="Tools used">
                         {presentation.tools.map((tool) => (
-                          <span className="flow__tool-chip" key={tool}>{tool}</span>
+                          <Badge key={tool} size="sm" tone="info">{tool}</Badge>
                         ))}
                       </div>
                     ) : null}

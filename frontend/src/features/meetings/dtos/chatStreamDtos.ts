@@ -23,7 +23,7 @@ export function parseChatStreamEvent(value: unknown): ChatStreamEvent | null {
       ? withAssistantMessage({ type: "done", turnId: value.turnId, answer: value.answer }, value.assistantMessage)
       : null;
   }
-  if (value.type === "clarification" || value.type === "clarification_needed" || value.type === "blocked") {
+  if (value.type === "blocked") {
     return typeof value.turnId === "string" && typeof value.message === "string"
       ? withAssistantMessage({ type: value.type, turnId: value.turnId, message: value.message }, value.assistantMessage)
       : null;

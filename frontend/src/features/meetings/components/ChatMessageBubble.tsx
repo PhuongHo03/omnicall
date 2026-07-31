@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 
+import { Badge, type BadgeTone } from "../../../shared/components/Badge";
 import { useAutoScroll } from "../hooks/useAutoScroll";
 import { useFormattedTypewriter } from "../hooks/useFormattedTypewriter";
 import { isFeedbackEligibleMessage, toggledFeedbackSelection } from "../states/chatState";
@@ -57,7 +58,7 @@ export function ChatMessageBubble({
     <article className={`chat-message chat-message--${message.role}${isStreaming ? " chat-message--streaming" : ""}${isTyping ? " chat-message--typing" : ""}${isAnimating ? " chat-message--streaming" : ""}`}>
       <div className="chat-message__meta">
         <strong>{message.role === "assistant" ? "Assistant" : "You"}</strong>
-        {evidenceState ? <span className={`evidence-badge evidence-badge--${evidenceState}`}>{evidenceState}</span> : null}
+        {evidenceState ? <Badge className="evidence-badge" size="sm" tone={evidenceTone[evidenceState]}>{evidenceState}</Badge> : null}
       </div>
       {isTyping ? (
         <p>{content}<span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" /></p>
@@ -111,6 +112,15 @@ export function ChatMessageBubble({
     </article>
   );
 }
+
+const evidenceTone: Record<NonNullable<MeetingChatMessage["metadata"]["evidenceState"]>, BadgeTone> = {
+  grounded: "success",
+  partial: "warning",
+  not_enough_evidence: "warning",
+  direct: "success",
+  blocked: "neutral",
+  error: "danger"
+};
 
 function CitationsBadge({
   citations,

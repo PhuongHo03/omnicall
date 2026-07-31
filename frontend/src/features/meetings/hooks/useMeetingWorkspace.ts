@@ -334,11 +334,6 @@ export function useMeetingWorkspace(
     void run(async () => {
       try {
         const accepted = await askMeetingChat(token, selectedMeeting.id, question);
-        if (accepted.status === "clarification_needed") {
-          const history = await getMeetingChatHistory(token, selectedMeeting.id);
-          applyChatHistory(history.messages);
-          return;
-        }
         stopChatWatch();
         const optimisticAssistant = createOptimisticChatMessage("assistant", "Đang chờ xử lý...");
         setChatMessages((current) => [...current, optimisticAssistant]);

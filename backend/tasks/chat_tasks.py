@@ -16,6 +16,21 @@ from backend.services.chat_service import MeetingChatService
 logger = logging.getLogger(__name__)
 
 
+def _with_persisted_progress(
+    service: MeetingChatService | None,
+    *,
+    turn_id: str,
+    event: dict,
+) -> dict:
+    payload = {**event, "turnId": turn_id}
+    if service is None or payload.get("type") != "status":
+        return payload
+    return (
+        service.record_progress(turn_id=turn_id, event=payload)
+        or payload
+    )
+
+
 @celery_app.task(
     bind=True,
     name="omnicall.chat.generate_answer",
@@ -33,9 +48,11 @@ def generate_chat_answer(task, *, turn_id: str) -> dict[str, str]:
     service: MeetingChatService | None = None
 
     def publish(event: dict) -> None:
-        payload = {**event, "turnId": turn_id}
-        if service is not None and payload.get("type") == "status":
-            service.record_progress(turn_id=turn_id, event=payload)
+        payload = _with_persisted_progress(
+            service,
+            turn_id=turn_id,
+            event=event,
+        )
         try:
             events.publish(f"chat:{meeting_id}", payload)
         except Exception:

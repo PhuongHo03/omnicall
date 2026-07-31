@@ -1,4 +1,5 @@
 import type { AdminMetricsTarget } from "../types/adminTypes";
+import { Badge, type BadgeTone } from "../../../shared/components/Badge";
 
 type AdminTargetsTableProps = {
   targets: AdminMetricsTarget[];
@@ -26,9 +27,9 @@ export function AdminTargetsTable({ targets }: AdminTargetsTableProps) {
                 <td>{target.job}</td>
                 <td>{target.instance}</td>
                 <td>
-                  <span className={`target-health target-health--${target.health}`}>
+                  <Badge className="target-health" tone={targetHealthTone(target.health)}>
                     {target.health}
-                  </span>
+                  </Badge>
                 </td>
                 <td>{target.lastScrape ? new Date(target.lastScrape).toLocaleString() : "-"}</td>
               </tr>
@@ -43,4 +44,10 @@ export function AdminTargetsTable({ targets }: AdminTargetsTableProps) {
       </div>
     </section>
   );
+}
+
+function targetHealthTone(health: string): BadgeTone {
+  if (health === "up") return "primary";
+  if (health === "down") return "danger";
+  return "neutral";
 }

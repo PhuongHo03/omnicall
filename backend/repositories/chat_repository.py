@@ -8,7 +8,7 @@ from backend.models.meeting_models import ChatMessage, ChatMessageFeedback, Chat
 
 
 TERMINAL_CHAT_TURN_STATUSES = {
-    "completed", "clarification_needed", "blocked", "error",
+    "completed", "blocked", "error",
 }
 
 
@@ -149,7 +149,7 @@ class ChatMessageRepository:
             user_id = metadata.get("userMessageId")
             if (
                 assistant.role != "assistant"
-                or metadata.get("evidenceState") in {"error", "blocked", "clarification_needed"}
+                or metadata.get("evidenceState") in {"error", "blocked"}
                 or metadata.get("pending")
                 or not isinstance(user_id, str)
                 or user_id not in users

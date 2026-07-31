@@ -89,7 +89,6 @@ Successful `direct`, `grounded`, and `partial` answers require `answerOriginKind
 
 ### 7. Provider and deadline contract
 
-- [x] Disable Qwen hidden thinking with `chat_template_kwargs.enable_thinking=false` when `LLM_REASONING_MODE=disabled`.
 - [x] Classify `content=null`, truncated JSON, or `finish_reason=length` from OpenAI-compatible/Ollama adapters as `llm_output_exhausted`.
 - [x] Remove the old five-second primary cap and wire 15/20/60/40/15/150 second budgets.
 - [x] Separate LLM circuit state by stage/provider/model and log effective provider/model/latency/finish reason/error.
@@ -138,7 +137,6 @@ The following keys exist in `.env`, `.env.example`, typed settings, and backend/
 | `RAG_FINALIZATION_RESERVE_SECONDS` | `15` | Reserved verification/policy/persistence time |
 | `RAG_CHAT_TURN_TIMEOUT_SECONDS` | `150` | End-to-end turn deadline |
 | `RAG_SYNTHESIS_CONTRACT_RETRIES` | `1` | Exactly one validation retry |
-| `LLM_REASONING_MODE` | `disabled` | Disable hidden Qwen thinking |
 | `CHAT_TURN_LEASE_SECONDS` | `300` | Durable worker lease and redelivery fence |
 
 Contract versions are source constants, not runtime knobs: `simple-rag.v1`, `simple-retrieval.v1`, `query-spec.v1`, `evidence-bundle.v1`, `synthesis-contract.v1`, and `answer-verification.v1`.

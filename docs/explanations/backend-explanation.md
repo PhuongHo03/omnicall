@@ -9,6 +9,7 @@
 
 ```text
 backend/
+├── configs/llm_endpoint.py
 ├── controllers/meeting_controller.py
 ├── dtos/
 ├── models/
@@ -69,6 +70,11 @@ only the turn ID, applies input/output guardrails, and delegates every accepted
 turn to `TranscriptRAGPipelineAdapter`. It does not construct or fall back to
 another pipeline.
 
+Accepted chat requests always return `processing`. Durable turns use `queued`
+and `started` while active, then terminate as `completed`, `blocked`, or
+`error`. SSE exposes those terminal outcomes as `done`, `blocked`, or `error`;
+there is no separate ambiguous-input terminal state.
+
 The Agent selects either:
 
 - `respond` for greetings and other questions that need no meeting evidence; or
@@ -80,27 +86,72 @@ Retrieved candidates are fused with RRF, reranked, bounded in an evidence
 ledger, synthesized, reviewed, and citation-validated. The Agent may revise its
 tool plan and run another retrieval round within configured round/tool/evidence
 limits. Planning, synthesis, and review use the single configured
-OpenAI-compatible endpoint; there is no local generative-LLM fallback.
+OpenAI-compatible endpoint. `LLM_ENDPOINT_BASE_URL` supplies only the endpoint
+origin, and `LLM_ENDPOINT_PATH` selects one of two implemented contracts:
 
-Endpoint transport failures stop before additional retrieval work and persist
-an error turn with `model_unavailable`. Endpoint responses that remain invalid
-after the bounded contract-repair attempt persist `model_response_invalid`.
-Neither condition is reported as missing transcript evidence. Attempt outcomes,
-error codes, and deterministic validation errors remain in the Agent trace.
+- `/v1/chat/completions` sends `messages` plus `response_format`, parses
+  `choices[0].message.content`, and reports `openai-chat-completions`.
+- `/v1/responses` sends `instructions` plus `input`, requests the same JSON
+  Schema semantics through `text.format`, parses `output_text`, and reports
+  `openai-responses`.
+
+Both adapters prefer native JSON Schema and fall back to JSON object mode only
+when the endpoint explicitly rejects the schema request. Some NIM/vLLM
+Responses implementations accept `text.format` but silently execute text mode.
+For that compatibility case only, the Responses adapter can recover the last
+complete JSON object from surrounding reasoning text; the Transcript executor
+still validates the recovered object against the requested schema. This is a
+response parser, not a custom request endpoint or a cross-endpoint fallback.
+Recovery is best-effort: a Responses server that silently ignores
+`text.format` cannot be considered reliable for Omnicall when it emits no
+complete final object or an object with the wrong contract.
+
+Omnicall does not configure reasoning for either endpoint. It always uses the
+model/server default and sends no provider-specific thinking-control parameter.
+
+An unset or blank path defaults to Chat Completions. Unsupported paths fail
+Settings validation at startup. There is no custom JSON adapter, automatic
+cross-endpoint fallback, local generative-LLM fallback, or reasoning-control
+configuration.
+
+Endpoint transport failures stop before additional retrieval work. Endpoint
+responses that remain invalid after the bounded contract-repair attempt also
+terminate immediately. Both conditions persist `evidenceState=error` and an
+error turn; their typed durable `errorCode` is respectively
+`model_unavailable` or `model_response_invalid`. Neither condition is reported
+as missing transcript evidence. HTTP, timeout, connection, and endpoint-status
+failures produce a `provider_error` attempt. A response that was received but
+cannot satisfy the model contract—invalid response JSON, invalid content JSON,
+non-object content, empty content, or exhausted output—produces a
+`contract_error` attempt and consumes the next bounded repair attempt when one
+remains. Parse failures and parsed-but-schema-invalid responses therefore use
+the same repair budget. Attempt outcomes, lower-level error codes, and
+deterministic validation errors remain in the Agent trace and Admin logs.
 
 The active persisted trace contract is `transcript-agent.v1`. LLM requests use
 JSON Schema only as a structured communication protocol for decisions, drafts,
 and reviews. Meeting facts remain authoritative only when tied to stored
 transcript chunks and validated citations.
 
-Live SSE progress uses the same canonical Agent stage names as the persisted
-trace: planning, tools, synthesis, review, citation validation, output policy,
-and persistence. Tool-stage events carry only UI-safe progress details such as
-the round, public tool names, call count, and evidence count; raw tool
-arguments, retrieved text, and hidden reasoning are not included. A bounded
-cumulative progress snapshot is stored with the active turn so SSE reconnects
-can replay the steps already completed instead of returning only the latest
-stage. Each persisted tools stage contains only the executions performed in
+Live SSE progress uses canonical Agent stage names from the persisted trace.
+The chat bubble presents seven user-facing phases: queued, request gate,
+planning, tools, synthesis, review, and persistence. Review, citation
+validation, and output policy share one review message; skipped citation
+validation and non-executed output policy do not emit fabricated live events.
+Persistence progress is published before the terminal write, then lease
+ownership is revalidated before the assistant message and turn are committed.
+The final trace includes its succeeded persistence stage before the assistant
+message is inserted, so history reads retain the stage after commit.
+The terminal SSE event is emitted only after that commit succeeds.
+
+Tool-stage events carry only UI-safe progress details such as the round, public
+tool names, call count, and evidence count; raw tool arguments, retrieved text,
+and hidden reasoning are not included. A bounded cumulative progress snapshot
+is stored with the active turn so SSE reconnects can replay the steps already
+completed instead of returning only the latest stage. The worker also publishes
+that committed cumulative snapshot with every live status event, so a later
+stage can restore earlier phases when an individual Redis Pub/Sub event was
+missed. Each persisted tools stage contains only the executions performed in
 that round; the Agent's internal evidence ledger remains cumulative across
 rounds.
 
@@ -116,6 +167,12 @@ versions are reserved for actual contract or algorithm versions. Policy blocks
 are `warning` events, while execution failures remain `error`.
 The retired model-fallback provenance field is not part of new operational
 events or the Admin Logs DTO/UI.
+
+Typed model failures also emit one terminal `answer_outcome` event after the
+chat turn is committed. Its top-level `errorType` is the stable chat error code,
+its `errorMessage` is the safe control response, and its details identify the
+failed Agent stage plus bounded provider-attempt diagnostics. Stage logs retain
+the lower-level transport or contract error codes.
 
 The read path repairs retained Redis events written by the earlier contract:
 model names previously stored as pipeline versions are restored to `model`,
@@ -149,11 +206,15 @@ transcript chunks, chat messages, chat turns, feedback, users, sessions, and
 audit events. MinIO owns file bytes. Milvus owns rebuildable embeddings only.
 Redis and RabbitMQ do not own business truth.
 
+For failed model turns, `chat_turns.last_error` stores the typed chat error code.
+The assistant message retains the same internal `errorCode`, while the public
+meeting-chat metadata exposes only `evidenceState=error` and the safe answer.
+
 Migration `0001_initial_schema` is the frozen transcript-only baseline. It
 explicitly creates the current identity, meeting, chat, feedback, and
 `transcript_rag_*` tables together with their constraints and indexes. It does
 not import ORM metadata at migration runtime and contains no retired extraction,
-qualification, staging, or JSON-RAG tables.
+qualification, staging, JSON-RAG tables, or obsolete chat-turn statuses.
 
 ## Safety And Privacy
 

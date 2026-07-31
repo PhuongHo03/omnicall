@@ -37,24 +37,40 @@ RAG settings include:
 | `TRANSCRIPT_RAG_RERANK_TIMEOUT_SECONDS` | Local reranker timeout |
 | `TRANSCRIPT_RAG_LEXICAL_THRESHOLD` | PostgreSQL lexical threshold |
 | `TRANSCRIPT_RAG_AGENT_*` | Agent rounds, tools, goals, and evidence bounds |
-| `LLM_ENDPOINT_*` | Sole generative LLM endpoint |
+| `TRANSCRIPT_RAG_ANSWER_MAX_OUTPUT_TOKENS` | Per-attempt structured answer budget; defaults to 2048 |
+| `TRANSCRIPT_RAG_ANSWER_REPAIR_COUNT` | Bounded contract repairs; defaults to 2 |
+| `LLM_ENDPOINT_BASE_URL`, `LLM_ENDPOINT_PATH`, `LLM_ENDPOINT_MODEL`, `LLM_ENDPOINT_API_KEY` | Sole generative LLM endpoint and API contract |
+| `LLM_ENDPOINT_TIMEOUT_SECONDS` | Endpoint attempt cap; defaults to 180 seconds |
 | `OLLAMA_BASE_URL` | Local embedding/guardrail runtime URL |
 | `OLLAMA_MAX_LOADED_MODELS` | Bound for the two local specialized models |
 
 `docker-compose.yml` is the only Compose definition. The removed production
 overlay contained no overrides and rendered an identical configuration.
-`LLM_ENDPOINT_BASE_URL` and `LLM_ENDPOINT_MODEL` are required Compose inputs;
-the example file uses neutral placeholders rather than environment-specific
-hosts or model names.
+`LLM_ENDPOINT_BASE_URL` and `LLM_ENDPOINT_MODEL` are required Compose inputs.
+The base URL contains only the endpoint origin, for example
+`http://192.168.2.178:8000`. `LLM_ENDPOINT_PATH` selects either
+`/v1/chat/completions` or `/v1/responses`; an unset or blank value defaults to
+Chat Completions, while any other path fails Settings validation at startup.
+The retired `LLM_ENDPOINT_COMPATIBILITY` setting, custom `/generate-json`
+transport, and all reasoning-control settings are not supported. The example
+file uses neutral placeholders rather than environment-specific hosts or model
+names.
 
 Startup validates LLM capacities, chunk limits, retrieval bounds, and the chat
 lease safety margin. Backend startup logs a non-secret
 `transcript_agent.runtime_config` summary.
 
+Compose passes the answer output, attempt-timeout, stage-deadline, and repair
+bounds explicitly to backend and worker services. The 2048-token output and
+180-second endpoint caps accommodate NIM Responses implementations that emit
+reasoning in text mode, while the existing 300-second stage and turn deadlines
+remain the hard upper bounds. These bounds do not turn a server that ignores
+Responses structured output into a contract-compliant endpoint.
+
 `ollama-init` pulls only `nomic-embed-text` and `llama-guard3:1b`, then
 prewarms the guardrail model. No generative LLM is downloaded into the managed
 Ollama volume. Agent planning, synthesis, and review depend on the configured
-OpenAI-compatible endpoint.
+OpenAI-compatible Chat Completions or Responses endpoint.
 
 ## Data Migration
 

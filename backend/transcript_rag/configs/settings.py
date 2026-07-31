@@ -18,10 +18,10 @@ class TranscriptRAGSettings:
     context_max_chunks: int
     lexical_threshold: float
     answer_context_max_chars: int = 8000
-    answer_max_output_tokens: int = 1200
+    answer_max_output_tokens: int = 2048
     answer_attempt_timeout_seconds: float = 180.0
     answer_stage_deadline_seconds: float = 300.0
-    answer_repair_count: int = 1
+    answer_repair_count: int = 2
     agent_max_rounds: int = 2
     agent_max_tool_calls: int = 4
     agent_max_goals: int = 4

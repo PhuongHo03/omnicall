@@ -296,7 +296,7 @@ def upgrade() -> None:
             name="ck_chat_turns_sequence_positive",
         ),
         sa.CheckConstraint(
-            "status IN ('queued','started','completed','clarification_needed','blocked','error')",
+            "status IN ('queued','started','completed','blocked','error')",
             name="ck_chat_turns_status",
         ),
         sa.ForeignKeyConstraint(

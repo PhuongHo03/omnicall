@@ -555,7 +555,7 @@ def _model_failure_result(
         isinstance(exc, TranscriptAnswerProviderError)
         and any(attempt.outcome == "provider_error" for attempt in exc.attempts)
     )
-    evidence_state = (
+    error_code = (
         "model_unavailable" if provider_unavailable else "model_response_invalid"
     )
     if response_language == "vi":
@@ -572,10 +572,11 @@ def _model_failure_result(
         )
     return TranscriptRAGResult(
         answer=answer,
-        evidence_state=evidence_state,
+        evidence_state="error",
         answer_origin_kind="control",
         terminal_status="error",
         answer_quality="insufficient",
+        error_code=error_code,
     )
 
 

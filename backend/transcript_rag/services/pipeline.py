@@ -143,23 +143,24 @@ class TranscriptRAGPipeline:
             "validatedAgainstTranscriptSegments": bool(result.citations),
         }
         terminal_error = result.terminal_status == "error"
+        citation_status = (
+            "skipped"
+            if result.evidence_state == "direct" or terminal_error
+            else "succeeded"
+            if result.citations
+            else "insufficient"
+        )
         trace.append(
             {
                 "stage": "citation_validation",
-                "status": (
-                    "skipped"
-                    if result.evidence_state == "direct" or terminal_error
-                    else "succeeded"
-                    if result.citations
-                    else "insufficient"
-                ),
+                "status": citation_status,
                 "durationMs": 0,
                 "provider": "deterministic",
                 "model": None,
                 "details": citation_details,
             }
         )
-        if stage_callback:
+        if stage_callback and citation_status == "succeeded":
             stage_callback("citation_validation", citation_details)
         return TranscriptRAGResult(
             **{

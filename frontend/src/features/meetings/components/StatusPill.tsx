@@ -1,18 +1,19 @@
 import type { MeetingStatus } from "../types/meetingTypes";
+import { Badge, type BadgeTone } from "../../../shared/components/Badge";
 
 type StatusPillProps = {
   status: MeetingStatus;
 };
 
-const statusTone: Record<string, string> = {
+const statusTone: Record<MeetingStatus, BadgeTone> = {
   DRAFT: "neutral",
-  QUEUED: "amber",
-  PROCESSING: "amber",
-  READY: "green",
-  UPLOADED: "blue",
-  FAILED: "red"
+  QUEUED: "warning",
+  PROCESSING: "warning",
+  READY: "success",
+  UPLOADED: "info",
+  FAILED: "danger"
 };
 
 export function StatusPill({ status }: StatusPillProps) {
-  return <span className={`status-pill status-pill--${statusTone[status] ?? "neutral"}`}>{status}</span>;
+  return <Badge className="status-pill" tone={statusTone[status]}>{status}</Badge>;
 }

@@ -56,4 +56,46 @@ describe("AdminLogDetails", () => {
     expect(raw).not.toContain('"answer": "Full answer"');
     expect(raw).toContain('"turnId": "turn-1"');
   });
+
+  it("shows the terminal model error code and safe message", () => {
+    const event = {
+      id: "2-0",
+      timestamp: "2026-07-31T00:00:00Z",
+      level: "error",
+      flow: "rag",
+      stage: "answer_outcome",
+      status: "error",
+      message: "Transcript Agent answer generation failed.",
+      workspaceId: "user-1",
+      meetingId: "meeting-1",
+      meetingName: "Meeting",
+      file: {},
+      chat: { turnId: "turn-2" },
+      provider: null,
+      model: null,
+      executorType: "pipeline",
+      resource: "chat-turn-lifecycle",
+      operation: "persist_error_outcome",
+      version: "transcript-agent.v1",
+      configuredProvider: null,
+      configuredModel: null,
+      effectiveProvider: null,
+      effectiveModel: null,
+      originProvider: null,
+      originModel: null,
+      durationMs: null,
+      details: {
+        failedStage: "agent_planning",
+        attempts: [{ errorCode: "llm_transport_error" }],
+      },
+      errorType: "model_unavailable",
+      errorMessage: "The language model service is currently unavailable.",
+    } satisfies AdminOperationalLog;
+
+    const { container } = render(<AdminLogDetails event={event} />);
+
+    expect(screen.getByText("model_unavailable")).toBeInTheDocument();
+    expect(screen.getByText("The language model service is currently unavailable.")).toBeInTheDocument();
+    expect(container.querySelector(".admin-log-json pre")?.textContent).toContain("llm_transport_error");
+  });
 });

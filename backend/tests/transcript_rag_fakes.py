@@ -243,7 +243,7 @@ class VerbatimAnswerLLM:
 
 
 class EndpointUnavailableLLM:
-    provider_name = "openai-compatible"
+    provider_name = "openai-chat-completions"
     model_name = "unavailable-endpoint-model"
 
     def generate_json(self, **_kwargs) -> dict:

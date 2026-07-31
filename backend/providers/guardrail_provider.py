@@ -427,7 +427,7 @@ def _should_override_input_block(*, category: str, text: str, metadata: dict[str
         confidence = float(policy.get("confidence") or 0.0)
     except (TypeError, ValueError):
         return False
-    if policy.get("clarificationNeeded") or confidence < 0.75:
+    if confidence < 0.75:
         return False
     operation = str(policy.get("operation") or "")
     target = str(policy.get("target") or "")

@@ -46,10 +46,13 @@
   padding: 6px 14px;
   border-radius: var(--radius-md);
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-muted);
   text-decoration: none;
-  transition: all 0.15s;
+  transition:
+    color var(--duration-fast),
+    background-color var(--duration-fast),
+    box-shadow var(--duration-fast);
 }
 
 .admin-navbar__tab:hover {
@@ -87,7 +90,7 @@
   margin-top: 4px;
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .admin-summary-grid {
@@ -112,7 +115,7 @@
 .admin-summary-card span {
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-summary-card strong {
@@ -148,8 +151,13 @@
 
 .admin-table th {
   color: var(--color-muted);
+  background: var(--color-surface-raised);
   font-size: var(--text-base);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
+}
+
+.admin-table tr:hover td {
+  background: var(--color-faint);
 }
 
 .admin-table__actions-header {
@@ -181,7 +189,7 @@
   margin-top: 2px;
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .role-control select {
@@ -192,7 +200,7 @@
   padding: 8px 10px;
   color: var(--color-text);
   font: inherit;
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .role-control select:disabled {
@@ -201,62 +209,9 @@
   cursor: not-allowed;
 }
 
-.icon-only-button {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-  padding: 0;
-}
-
-.icon-only-button:hover:not(:disabled) {
-  background: var(--color-faint);
-  color: var(--color-text);
-}
-
-.icon-only-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.icon-only-button--danger:hover:not(:disabled) {
-  color: var(--color-danger);
-}
-
 .target-health,
 .metric-state {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 68px;
-  min-height: 24px;
-  border-radius: var(--radius-pill);
-  padding: 0 8px;
-  font-size: var(--text-sm);
-  font-weight: 900;
-}
-
-.target-health--up,
-.metric-state--ok {
-  color: var(--color-primary-strong);
-  background: var(--color-primary-soft);
-}
-
-.target-health--down,
-.metric-state--unavailable {
-  color: var(--color-danger-text);
-  background: var(--color-danger-soft);
-}
-
-.metric-state--no_data {
-  color: var(--color-amber-text);
-  background: var(--color-amber-soft);
 }
 
 .admin-metric-grid {
@@ -322,12 +277,12 @@
 
 .metric-row span {
   color: var(--color-muted);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .metric-row strong {
   color: var(--color-text);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-logs-screen {
@@ -367,7 +322,7 @@
   color: var(--color-muted);
   background: transparent;
   font-size: var(--text-base);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
   white-space: nowrap;
 }
 
@@ -441,7 +396,7 @@
   color: var(--color-muted);
   background: var(--color-surface);
   font-size: var(--text-base);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-log-tail > svg,
@@ -457,7 +412,7 @@
   outline: 0;
   color: var(--color-text);
   background: transparent;
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-log-tail:focus-within {
@@ -509,7 +464,7 @@
   background: var(--color-surface);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 
 .admin-meeting-log-card:hover {
@@ -534,7 +489,7 @@
 
 .admin-meeting-log-card__name {
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -556,7 +511,7 @@
   align-items: center;
   gap: 5px;
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-muted);
 }
 
@@ -568,7 +523,7 @@
 
 .admin-meeting-log-card__count {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-muted);
 }
 
@@ -616,7 +571,7 @@
 .admin-log-stream-panel__heading span {
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-log-stream {
@@ -693,7 +648,7 @@
 .admin-log-event__topline time {
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .admin-log-event__topline time {
@@ -701,31 +656,8 @@
 }
 
 .admin-log-level {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 48px;
-  height: 20px;
-  border-radius: var(--radius-pill);
-  padding: 0 7px;
-  font-size: var(--text-xs);
-  font-weight: 900;
   text-transform: uppercase;
-}
-
-.admin-log-level--info {
-  color: var(--color-success-text);
-  background: var(--color-success-soft);
-}
-
-.admin-log-level--warning {
-  color: var(--color-amber-text);
-  background: var(--color-amber-soft);
-}
-
-.admin-log-level--error {
-  color: var(--color-danger-text);
-  background: var(--color-danger-soft);
 }
 
 .admin-log-event p,
@@ -736,7 +668,7 @@
 
 .admin-log-event p {
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
   line-height: var(--line-height-detail);
 }
 
@@ -757,7 +689,7 @@
   overflow-wrap: anywhere;
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .admin-log-event__technical span {
@@ -784,7 +716,7 @@
   padding: 20px;
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
   text-align: center;
 }
 
@@ -818,7 +750,7 @@
 .admin-log-details__header span {
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
   text-transform: uppercase;
 }
 
@@ -842,7 +774,7 @@
   overflow-wrap: anywhere;
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .admin-log-details__grid {
@@ -878,12 +810,12 @@
 
 .admin-log-details__grid dt {
   color: var(--color-muted);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
 }
 
 .admin-log-details__grid dd {
   color: var(--color-text);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .admin-log-conversation {
@@ -953,150 +885,4 @@
   line-height: var(--line-height-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-[data-theme="dark"] .admin-meeting-log-card {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .admin-meeting-log-card:hover {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-control);
-}
-
-[data-theme="dark"] .admin-meeting-log-card--error {
-  border-color: var(--color-danger-soft);
-}
-
-[data-theme="dark"] .admin-meeting-log-card__name {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .admin-meeting-log-card__stat {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .empty-state {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-log-tabs__item {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-log-tabs__item--active {
-  background: var(--color-primary);
-  color: var(--color-text-on-primary);
-}
-
-[data-theme="dark"] .admin-log-search {
-  border-color: var(--color-border);
-  background: var(--color-surface);
-}
-
-[data-theme="dark"] .admin-log-search input {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .admin-log-levels {
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .admin-log-levels__item {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-log-levels__item--active {
-  background: var(--color-primary);
-  color: var(--color-text-on-primary);
-}
-
-[data-theme="dark"] .admin-log-tail,
-
-[data-theme="dark"] .admin-log-toolbar {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-[data-theme="dark"] .admin-summary-card {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .admin-summary-card span {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-summary-card strong {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .admin-summary-card svg {
-  color: var(--color-primary);
-}
-
-[data-theme="dark"] .admin-panel {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .admin-navbar__tabs {
-  background: var(--color-surface-raised);
-}
-
-[data-theme="dark"] .admin-navbar__tab:hover {
-  background: var(--color-surface);
-}
-
-[data-theme="dark"] .admin-navbar__tab--active {
-  background: var(--color-surface);
-  box-shadow: var(--shadow-control);
-}
-
-[data-theme="dark"] .page-header {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .page-header h1 {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .page-header > div > span {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-table th {
-  background: var(--color-surface-raised);
-  border-color: var(--color-border);
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-table td {
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .admin-table tr:hover td {
-  background: var(--color-faint);
-}
-[data-theme="dark"] .admin-meeting-log-card__name {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .admin-meeting-log-card__stat {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-meeting-log-card__count,
-[data-theme="dark"] .admin-meeting-log-card__time {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .admin-meeting-log-card__error-icon {
-  color: var(--color-danger);
-}
-
-[data-theme="dark"] .admin-log-event {
-  background: var(--color-surface);
-  border-color: var(--color-border);
 }

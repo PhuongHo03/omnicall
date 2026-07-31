@@ -210,7 +210,7 @@ export function parseMeetingChatHistory(raw: unknown): MeetingChatHistory {
 export function parseMeetingChatAccepted(raw: unknown): MeetingChatAcceptedResult {
   const response = raw as { status?: unknown; message?: unknown; turn_id?: unknown };
   const status = requireString(response.status, "chat.status");
-  if (status !== "processing" && status !== "clarification_needed") {
+  if (status !== "processing") {
     throw new Error("Invalid chat.status.");
   }
   return {
@@ -293,12 +293,6 @@ function parsePublicChatMetadata(raw: unknown): MeetingChatMessageMetadata {
   assignBoolean(metadata, "streaming", raw.streaming);
   const trace = parsePipelineTrace(raw.pipelineTrace ?? raw.pipeline_trace);
   if (trace) metadata.pipelineTrace = trace;
-  const explicitClarification = raw.clarificationNeeded ?? raw.clarification_needed;
-  if (typeof explicitClarification === "boolean") {
-    metadata.clarificationNeeded = explicitClarification;
-  } else if (evidenceState === "clarification_needed") {
-    metadata.clarificationNeeded = true;
-  }
   return metadata;
 }
 
@@ -340,7 +334,6 @@ function parseEvidenceState(value: unknown): ChatEvidenceState | undefined {
     || value === "direct"
     || value === "blocked"
     || value === "error"
-    || value === "clarification_needed"
     ? value
     : undefined;
 }

@@ -3,15 +3,29 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 type IconOnlyButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon: ReactNode;
   label: string;
+  size?: "sm" | "md" | "lg";
   variant?: "default" | "danger";
 };
 
-export function IconOnlyButton({ className, icon, label, type = "button", variant = "default", ...props }: IconOnlyButtonProps) {
-  const variantClass = variant === "danger" ? " icon-only-button--danger" : "";
-  const extraClass = className ? ` ${className}` : "";
+export function IconOnlyButton({
+  className,
+  icon,
+  label,
+  size = "sm",
+  type = "button",
+  variant = "default",
+  ...props
+}: IconOnlyButtonProps) {
+  const classes = [
+    "icon-only-button",
+    `icon-only-button--${size}`,
+    variant === "danger" ? "icon-only-button--danger" : "",
+    className
+  ].filter(Boolean).join(" ");
+
   return (
     <button
-      className={`icon-only-button${variantClass}${extraClass}`}
+      className={classes}
       title={label}
       aria-label={label}
       type={type}

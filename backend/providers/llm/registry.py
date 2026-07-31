@@ -6,10 +6,17 @@ import hashlib
 import json
 from threading import Semaphore
 
-from backend.providers.contracts.llm import LLMProviderProfile, LLMRequestConfig
+from backend.configs.llm_endpoint import (
+    CHAT_COMPLETIONS_PATH,
+    RESPONSES_PATH,
+)
+from backend.providers.contracts.llm import (
+    LLMProviderProfile,
+    LLMRequestConfig,
+)
 from backend.providers.llm.provider import (
-    CustomJSONEndpointLLMProvider,
-    OpenAICompatibleLLMProvider,
+    OpenAIChatCompletionsLLMProvider,
+    OpenAIResponsesLLMProvider,
 )
 
 
@@ -43,13 +50,12 @@ def parse_provider_profiles(
             raise LLMRegistryConfigError(f"provider profile ID is missing or duplicated: {profile_id}")
         ids.add(profile_id)
         kind = str(item.get("kind") or "").strip().lower()
-        compatibility = str(item.get("compatibility") or "openai").strip().lower()
         normalized = {
             "profile_id": profile_id,
             "kind": kind,
             "base_url": str(item.get("baseUrl") or "").rstrip("/"),
+            "endpoint_path": str(item.get("endpointPath") or "").strip(),
             "model": str(item.get("model") or "").strip(),
-            "compatibility": compatibility,
             # Credential values never enter the profile or its digest. The
             # environment reference is retained for runtime lookup and audit.
             "api_key_env": str(item.get("apiKeyEnv") or "").strip(),
@@ -59,12 +65,17 @@ def parse_provider_profiles(
             "max_retries": int(item.get("maxRetries") or 0),
             "retry_backoff_seconds": float(item.get("retryBackoffSeconds") or 0),
             "concurrency": int(item.get("concurrency") or 0),
-            "supports_reasoning_control": bool(item.get("supportsReasoningControl", False)),
         }
         if kind != "endpoint":
             raise LLMRegistryConfigError(f"unsupported provider kind:{kind}")
-        if not normalized["base_url"] or not normalized["model"]:
-            raise LLMRegistryConfigError(f"profile {profile_id} requires baseUrl and model")
+        if (
+            not normalized["base_url"]
+            or not normalized["endpoint_path"]
+            or not normalized["model"]
+        ):
+            raise LLMRegistryConfigError(
+                f"profile {profile_id} requires baseUrl, endpointPath, and model"
+            )
         for key in ("context_capacity", "output_capacity", "request_timeout_cap_seconds", "concurrency"):
             if normalized[key] <= 0:
                 raise LLMRegistryConfigError(f"profile {profile_id} requires positive {key}")
@@ -116,6 +127,7 @@ class LLMProviderRegistry:
             {
                 "id": profile.profile_id,
                 "kind": profile.kind,
+                "endpointPath": profile.endpoint_path,
                 "model": profile.model,
                 "contextCapacity": profile.context_capacity,
                 "outputCapacity": profile.output_capacity,
@@ -129,6 +141,7 @@ class LLMProviderRegistry:
         api_key = self._credentials.get(profile.profile_id, "")
         config = LLMRequestConfig(
             base_url=profile.base_url,
+            endpoint_path=profile.endpoint_path,
             model=profile.model,
             api_key=api_key,
             timeout_seconds=profile.request_timeout_cap_seconds,
@@ -136,13 +149,12 @@ class LLMProviderRegistry:
             retry_backoff_seconds=profile.retry_backoff_seconds,
             context_length=profile.context_capacity,
             max_output_tokens=profile.output_capacity,
-            reasoning_mode="disabled",
-            supports_reasoning_control=profile.supports_reasoning_control,
         )
-        if profile.compatibility == "openai":
-            return OpenAICompatibleLLMProvider(config)
-        if profile.compatibility in {"custom", "custom-json"}:
-            return CustomJSONEndpointLLMProvider(config)
+        if profile.endpoint_path == CHAT_COMPLETIONS_PATH:
+            return OpenAIChatCompletionsLLMProvider(config)
+        if profile.endpoint_path == RESPONSES_PATH:
+            return OpenAIResponsesLLMProvider(config)
         raise LLMRegistryConfigError(
-            f"unsupported compatibility for profile {profile.profile_id}:{profile.compatibility}"
+            f"unsupported endpoint path for profile "
+            f"{profile.profile_id}:{profile.endpoint_path}"
         )

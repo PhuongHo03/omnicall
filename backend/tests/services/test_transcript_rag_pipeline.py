@@ -181,7 +181,8 @@ class TranscriptRAGPipelineTestCase(unittest.TestCase):
             )
 
         self.assertEqual(result.terminal_status, "error")
-        self.assertEqual(result.evidence_state, "model_unavailable")
+        self.assertEqual(result.evidence_state, "error")
+        self.assertEqual(result.error_code, "model_unavailable")
         self.assertEqual(result.answer_origin_kind, "control")
         self.assertEqual(vector.search_calls, 0)
         stages = {
@@ -248,6 +249,7 @@ class TranscriptRAGPipelineTestCase(unittest.TestCase):
         llm = VerbatimAnswerLLM(
             direct_answer="Xin chào! Tôi có thể giúp gì về cuộc họp?"
         )
+        progress: list[tuple[str, dict | None]] = []
         with SessionLocal() as session:
             meeting = MeetingRepository(session).create(
                 user_id=self.user_id,
@@ -278,6 +280,9 @@ class TranscriptRAGPipelineTestCase(unittest.TestCase):
                 owner_user_id=self.user_id,
                 question="Xin chào",
                 language_hint="en-US",
+                stage_callback=lambda stage, details=None: progress.append(
+                    (stage, details)
+                ),
             )
 
         self.assertEqual(result.evidence_state, "direct")
@@ -293,6 +298,10 @@ class TranscriptRAGPipelineTestCase(unittest.TestCase):
         self.assertEqual(llm.calls, ["decision"])
         self.assertEqual(vector.search_calls, vector_calls_before)
         self.assertEqual(reranker.calls, 0)
+        self.assertNotIn(
+            "citation_validation",
+            [stage for stage, _details in progress],
+        )
 
     def test_review_can_request_a_second_retrieval_round(self) -> None:
         embedding = TestEmbeddingProvider(dimensions=8)

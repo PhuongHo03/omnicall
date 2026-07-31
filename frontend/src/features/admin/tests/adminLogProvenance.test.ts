@@ -54,11 +54,11 @@ describe("adminLogProvenanceRows", () => {
       executorType: "cache",
       effectiveProvider: "redis",
       resource: "exact-answer-cache",
-      originProvider: "openai-compatible",
+      originProvider: "openai-chat-completions",
       originModel: "Qwen/Qwen3.6-35B-A3B",
       details: { served: true }
     }));
-    expect(rows).toContainEqual(["Answer Provider", "openai-compatible"]);
+    expect(rows).toContainEqual(["Answer Provider", "openai-chat-completions"]);
     expect(rows).toContainEqual(["Answer Model", "Qwen/Qwen3.6-35B-A3B"]);
     expect(rows).toContainEqual(["Cache Store", "redis"]);
     expect(rows.some(([label]) => label.startsWith("Configured"))).toBe(false);
@@ -69,7 +69,7 @@ describe("adminLogProvenanceRows", () => {
       executorType: "pipeline",
       stage: "agent",
       status: "started",
-      configuredProvider: "openai-compatible",
+      configuredProvider: "openai-chat-completions",
       configuredModel: "google/gemma-4-E4B-it",
       operation: "answer_generation"
     }));
@@ -82,12 +82,12 @@ describe("adminLogProvenanceRows", () => {
   it("shows only the effective LLM on a completed provider step", () => {
     const rows = adminLogProvenanceRows(event({
       executorType: "llm",
-      effectiveProvider: "openai-compatible",
+      effectiveProvider: "openai-chat-completions",
       effectiveModel: "Qwen/Qwen3.6-35B-A3B",
-      configuredProvider: "openai-compatible",
+      configuredProvider: "openai-chat-completions",
       configuredModel: "Qwen/Qwen3.6-35B-A3B"
     }));
-    expect(rows).toContainEqual(["LLM Provider", "openai-compatible"]);
+    expect(rows).toContainEqual(["LLM Provider", "openai-chat-completions"]);
     expect(rows).toContainEqual(["LLM Model", "Qwen/Qwen3.6-35B-A3B"]);
     expect(rows.some(([label]) => label.startsWith("Configured"))).toBe(false);
   });
@@ -125,7 +125,7 @@ describe("adminLogProvenanceRows", () => {
     }));
     const llmRows = adminLogProvenanceRows(event({
       executorType: "llm",
-      effectiveProvider: "openai-compatible",
+      effectiveProvider: "openai-chat-completions",
       effectiveModel: "Qwen/Qwen3.6-35B-A3B"
     }));
 

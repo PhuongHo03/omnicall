@@ -52,7 +52,7 @@
 
 .sidebar-brand-text {
   font-size: var(--text-lg);
-  font-weight: 900;
+  font-weight: var(--font-weight-black);
   line-height: var(--line-height-control);
   color: var(--color-text);
 }
@@ -75,9 +75,11 @@
   color: var(--color-muted);
   background: transparent;
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   text-decoration: none;
-  transition: all 0.15s;
+  transition:
+    color var(--duration-fast),
+    background-color var(--duration-fast);
 }
 
 .sidebar-item:hover {
@@ -116,7 +118,7 @@
 
 .sidebar-user-name {
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
   line-height: var(--line-height-compact);
   color: var(--color-text);
   overflow: hidden;
@@ -126,7 +128,7 @@
 
 .sidebar-user-email {
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);
   color: var(--color-muted);
   overflow: hidden;
@@ -153,7 +155,7 @@
   cursor: pointer;
   font-family: inherit;
   text-align: left;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
 }
 
 .sidebar-user:hover {
@@ -196,7 +198,7 @@
 
 .sidebar-user-menu__name {
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
 }
 
@@ -221,12 +223,12 @@
   background: transparent;
   color: var(--color-text);
   font-size: var(--text-base);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
   font-family: inherit;
   width: 100%;
   text-align: left;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
 }
 
 .sidebar-user-menu__item:hover {
@@ -270,9 +272,9 @@
   border-radius: var(--radius-md);
   color: var(--color-text);
   font-size: var(--text-base);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-decoration: none;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
 }
 
 .sidebar-user-menu__admin-item:hover {
@@ -281,7 +283,7 @@
 
 /* Sidebar collapsed state */
 .sidebar {
-  transition: width 0.2s ease, min-width 0.2s ease;
+  transition: width var(--duration-normal) ease, min-width var(--duration-normal) ease;
 }
 
 .sidebar--collapsed .sidebar-brand {
@@ -334,4 +336,3 @@
   height: 100vh;
   height: 100dvh;
 }
-

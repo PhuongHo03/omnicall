@@ -92,6 +92,7 @@ export function AuthScreen({
           <IconButton
             icon={mode === "login" ? <LogIn size={16} /> : <UserPlus size={16} />}
             label={mode === "login" ? "Login" : "Create account"}
+            size="lg"
             variant="primary"
             disabled={isLoading || !email.trim() || !password || (mode === "register" && (!displayName.trim() || !confirmPassword))}
             type="submit"

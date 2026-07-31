@@ -106,7 +106,7 @@ class ChatTurn(Base):
         UniqueConstraint("user_message_id", name="uq_chat_turns_user_message"),
         UniqueConstraint("assistant_message_id", name="uq_chat_turns_assistant_message"),
         CheckConstraint(
-            "status IN ('queued','started','completed','clarification_needed','blocked','error')",
+            "status IN ('queued','started','completed','blocked','error')",
             name="ck_chat_turns_status",
         ),
         CheckConstraint("sequence_no > 0", name="ck_chat_turns_sequence_positive"),

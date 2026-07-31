@@ -22,7 +22,7 @@
 .chat-panel__header h2 {
   margin: 0;
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
 }
 
@@ -122,7 +122,7 @@
 }
 
 .chat-message--typing .typing-dot:nth-child(2) {
-  animation-delay: 0.2s;
+  animation-delay: var(--duration-normal);
 }
 
 .chat-message--typing .typing-dot:nth-child(3) {
@@ -150,14 +150,14 @@
 .chat-feedback__button {
   border: 0;
   background: transparent;
-  color: var(--color-text-muted, #7b8492);
+  color: var(--color-muted);
   cursor: pointer;
   padding: 0.2rem;
   border-radius: var(--radius-sm);
 }
 
 .chat-feedback__button--selected {
-  color: var(--color-accent, #4f7cff);
+  color: var(--color-accent);
 }
 
 .chat-feedback__button:focus-visible {
@@ -172,7 +172,7 @@
 
 .chat-message__meta strong {
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
 }
 
@@ -184,53 +184,9 @@
   line-height: var(--line-height-prose);
 }
 
-/* ── Evidence badge ── */
-
 .evidence-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  border-radius: var(--radius-xl);
-  padding: 0 7px;
-  font-size: var(--text-xs);
-  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-}
-
-.evidence-badge--grounded {
-  color: var(--color-success);
-  background: var(--color-success-soft);
-}
-
-.evidence-badge--partial {
-  color: var(--color-amber);
-  background: var(--color-amber-soft);
-}
-
-.evidence-badge--not_enough_evidence {
-  color: var(--color-amber);
-  background: var(--color-amber-soft);
-}
-
-.evidence-badge--blocked {
-  color: var(--color-muted);
-  background: var(--color-faint);
-}
-
-.evidence-badge--error {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.evidence-badge--direct {
-  color: var(--color-success);
-  background: var(--color-success-soft);
-}
-
-.evidence-badge--clarification_needed {
-  color: var(--color-amber);
-  background: var(--color-amber-soft);
 }
 /* ── Citations ── */
 
@@ -260,7 +216,7 @@
 
 .citation-card strong {
   color: var(--color-primary);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .citation-card span {
@@ -282,7 +238,7 @@
   color: var(--color-primary);
   font: inherit;
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 
@@ -311,13 +267,13 @@
   resize: none;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  padding: 9px 44px 9px 16px;
+  padding: 9px var(--control-height-lg) 9px var(--space-xl);
   font-size: var(--text-base);
   line-height: var(--line-height-relaxed);
   color: var(--color-text);
   background: var(--color-surface);
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color var(--duration-fast);
 }
 
 .chat-composer__input::placeholder {
@@ -330,19 +286,19 @@
 
 .chat-composer__send {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: var(--space-xs);
+  bottom: var(--space-xs);
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border: none;
   border-radius: var(--radius-round);
   background: var(--color-primary);
   color: var(--color-text-on-primary);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
 }
 
 .chat-composer__send:hover:not(:disabled) {
@@ -353,60 +309,6 @@
   background: var(--color-faint);
   color: var(--color-muted);
   cursor: default;
-}
-
-[data-theme="dark"] .chat-message {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .chat-message p {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .chat-message__meta strong {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .chat-message--streaming {
-  border-color: var(--color-primary);
-}
-
-
-[data-theme="dark"] .citation-card {
-  background: var(--color-surface-raised);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .citation-card strong {
-  color: var(--color-primary);
-}
-
-[data-theme="dark"] .citation-card span {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .citation-card p {
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .chat-composer__input {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-[data-theme="dark"] .chat-composer__input::placeholder {
-  color: var(--color-muted);
-}
-
-[data-theme="dark"] .chat-composer__send {
-  color: var(--color-text-on-primary);
-}
-
-[data-theme="dark"] .chat-composer__send:disabled {
-  background: var(--color-faint);
-  color: var(--color-muted);
 }
 
 /* ── Chat message body (formatted markdown) ── */
@@ -420,7 +322,7 @@
 }
 
 .chat-message__body strong {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .chat-message__body em {
@@ -482,10 +384,10 @@
   background: var(--color-surface-raised);
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
 }
 
 .sources__badge:hover {
@@ -495,7 +397,7 @@
 
 .sources__chevron {
   font-size: var(--text-2xs);
-  transition: transform 0.2s;
+  transition: transform var(--duration-normal);
 }
 
 .sources__chevron--open {
@@ -509,7 +411,7 @@
   gap: 6px;
   width: min(620px, 100%);
   margin-top: 8px;
-  animation: sources-slide-in 0.2s ease;
+  animation: sources-slide-in var(--duration-normal) ease;
 }
 
 .flow__panel {
@@ -524,7 +426,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
-  animation: sources-slide-in 0.2s ease;
+  animation: sources-slide-in var(--duration-normal) ease;
 }
 
 .flow__summary {
@@ -556,18 +458,18 @@
   height: 10px;
   margin-top: 3px;
   border: 2px solid var(--color-border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--color-surface-raised);
 }
 
 .flow__marker--success {
-  border-color: var(--color-success, #22c55e);
-  background: var(--color-success, #22c55e);
+  border-color: var(--color-success);
+  background: var(--color-success);
 }
 
 .flow__marker--retry {
-  border-color: var(--color-warning, #f59e0b);
-  background: var(--color-warning, #f59e0b);
+  border-color: var(--color-amber);
+  background: var(--color-amber);
 }
 
 .flow__marker--active {
@@ -596,18 +498,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-
-.flow__tool-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
-  border-radius: var(--radius-2xl);
-  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
-  color: var(--color-primary);
-  font-size: var(--text-xs);
-  font-weight: 700;
 }
 
 .flow__trace {
@@ -648,42 +538,11 @@
 }
 
 .flow__marker--error {
-  border-color: var(--color-danger, #ef4444);
-  background: var(--color-danger, #ef4444);
+  border-color: var(--color-danger);
+  background: var(--color-danger);
 }
 
 .flow__marker--neutral {
-  border-color: var(--color-muted);
-  background: var(--color-muted);
-}
-
-[data-theme="dark"] .flow__panel,
-[data-theme="dark"] .flow__marker {
-  background: var(--color-surface-raised);
-  border-color: var(--color-border);
-}
-
-[data-theme="dark"] .flow__marker--success {
-  border-color: var(--color-success, #22c55e);
-  background: var(--color-success, #22c55e);
-}
-
-[data-theme="dark"] .flow__marker--retry {
-  border-color: var(--color-warning, #f59e0b);
-  background: var(--color-warning, #f59e0b);
-}
-
-[data-theme="dark"] .flow__marker--active {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-}
-
-[data-theme="dark"] .flow__marker--error {
-  border-color: var(--color-danger, #ef4444);
-  background: var(--color-danger, #ef4444);
-}
-
-[data-theme="dark"] .flow__marker--neutral {
   border-color: var(--color-muted);
   background: var(--color-muted);
 }

@@ -324,7 +324,6 @@ class GuardrailProviderTestCase(unittest.TestCase):
             "operation": "lookup",
             "target": "age",
             "confidence": 0.78,
-            "clarificationNeeded": False,
         }
 
         with patch.object(provider, "_call_model", return_value=("unsafe\nS4", 1)):

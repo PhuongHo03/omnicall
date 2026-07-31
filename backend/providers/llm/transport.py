@@ -76,7 +76,43 @@ def parse_json_content(content: str) -> dict[str, Any]:
             code="llm_content_invalid_json",
         ) from exc
     if not isinstance(parsed, dict):
-        raise LLMProviderError("LLM provider response JSON must be an object.", retryable=False)
+        raise LLMProviderError(
+            "LLM provider response JSON must be an object.",
+            retryable=False,
+            code="llm_content_not_object",
+        )
+    return parsed
+
+
+def parse_json_object_from_text(content: str) -> dict[str, Any]:
+    """Recover the last complete JSON object from a text-mode model response."""
+    try:
+        return parse_json_content(content)
+    except LLMProviderError as exc:
+        if exc.code != "llm_content_invalid_json":
+            raise
+        invalid_json_error = exc
+
+    decoder = json.JSONDecoder()
+    candidates: list[tuple[int, int, dict[str, Any]]] = []
+    for start, character in enumerate(content):
+        if character != "{":
+            continue
+        try:
+            parsed, relative_end = decoder.raw_decode(content[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            candidates.append((start + relative_end, start, parsed))
+    if not candidates:
+        raise invalid_json_error
+
+    # Prefer the object ending latest in the response. When an outer and nested
+    # object share that end position, prefer the outer object.
+    _end, _start, parsed = max(
+        candidates,
+        key=lambda candidate: (candidate[0], -candidate[1]),
+    )
     return parsed
 
 

@@ -48,8 +48,8 @@ _PROGRESS_MESSAGES = {
     "agent_tools": "Đang tìm bằng chứng...",
     "agent_synthesis": "Đang tạo câu trả lời...",
     "agent_review": "Đang kiểm tra câu trả lời...",
-    "citation_validation": "Đang kiểm tra trích dẫn...",
-    "output_policy": "Đang áp dụng chính sách an toàn...",
+    "citation_validation": "Đang kiểm tra câu trả lời...",
+    "output_policy": "Đang kiểm tra câu trả lời...",
     "persistence": "Đang lưu kết quả...",
 }
 
@@ -297,25 +297,32 @@ class MeetingChatService:
             messages=[_message_response(message, feedback.get(message.id)) for message in messages],
         )
 
-    def record_progress(self, *, turn_id: str, event: dict[str, Any]) -> None:
-        """Persist the latest turn-scoped progress event for SSE replay."""
+    def record_progress(
+        self,
+        *,
+        turn_id: str,
+        event: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Persist and return cumulative turn progress for SSE delivery."""
         turn = self.chat_turns.get(turn_id)
         if turn is None or event.get("type") != "status":
-            return
+            return None
         user_message = self.chat_messages.get_by_id(turn.user_message_id)
         if user_message is None:
-            return
+            return None
         metadata = user_message.metadata_json or {}
         previous = metadata.get("chatProgress")
         previous_progress = previous.get("progress") if isinstance(previous, dict) else None
+        snapshot = _progress_snapshot(
+            event,
+            previous_progress if isinstance(previous_progress, list) else [],
+        )
         user_message.metadata_json = {
             **metadata,
-            "chatProgress": _progress_snapshot(
-                event,
-                previous_progress if isinstance(previous_progress, list) else [],
-            ),
+            "chatProgress": snapshot,
         }
         self.session.commit()
+        return snapshot
 
     def stream_snapshot(self, context: CurrentUserContext, meeting_id: str, turn_id: str | None) -> dict[str, Any] | None:
         """Return the durable latest event after ownership and turn checks."""
@@ -325,7 +332,7 @@ class MeetingChatService:
         turn = self.chat_turns.get(turn_id) if turn_id else self.chat_turns.active_for_meeting(meeting_id)
         if turn is None or turn.meeting_id != meeting_id:
             return None
-        if turn.status in {"completed", "clarification_needed", "blocked", "error"} and turn.assistant_message_id:
+        if turn.status in {"completed", "blocked", "error"} and turn.assistant_message_id:
             assistant = self.chat_messages.get_by_id(turn.assistant_message_id)
             if assistant is not None:
                 event_type = "done" if turn.status == "completed" else turn.status
@@ -393,22 +400,54 @@ class MeetingChatService:
         return None
 
     def _persist_result(self, turn, meeting, user_message, result: ChatPipelineResult, event_callback: Any) -> dict[str, str]:
-        owned = self.chat_turns.claim_for_terminal(turn, expected_lease_token=self.active_lease_token or turn.lease_token)
+        persistence_started = time.perf_counter()
+        expected_lease_token = self.active_lease_token or turn.lease_token
+        if event_callback:
+            lease_refreshed = self.chat_turns.refresh_lease(
+                turn,
+                lease_seconds=self.settings.chat_turn_lease_seconds,
+                expected_lease_token=expected_lease_token,
+            )
+            if not lease_refreshed:
+                self.session.rollback()
+                return {"status": "processing"}
+            event_callback(_progress_event(turn.id, "persistence"))
+        owned = self.chat_turns.claim_for_terminal(
+            turn,
+            expected_lease_token=expected_lease_token,
+        )
         if owned is None:
             self.session.rollback()
             return {"status": "processing"}
-        terminal = result.terminal_status if result.terminal_status in {"completed", "clarification_needed", "blocked", "error"} else "completed"
+        terminal = result.terminal_status if result.terminal_status in {"completed", "blocked", "error"} else "completed"
         answer_quality = _effective_answer_quality(
             result.answer_quality,
             evidence_state=result.evidence_state,
             terminal_status=terminal,
         )
         trace = redact_structure(result.pipeline_trace)
-        stages = list(trace.get("stages", [])) if isinstance(trace, dict) else []
-        stages.append({"stage": "persistence", "status": "succeeded", "durationMs": 0, "provider": None, "model": None, "details": {}})
+        persistence_stage = {
+            "stage": "persistence",
+            "status": "succeeded",
+            "durationMs": round(
+                (time.perf_counter() - persistence_started) * 1000
+            ),
+            "provider": None,
+            "model": None,
+            "details": {},
+        }
         if isinstance(trace, dict):
-            trace["stages"] = stages
-        self._emit_pipeline_trace(meeting, turn, trace)
+            trace = {
+                **trace,
+                "stages": [
+                    *(
+                        trace.get("stages", [])
+                        if isinstance(trace.get("stages"), list)
+                        else []
+                    ),
+                    persistence_stage,
+                ],
+            }
         assistant = self.chat_messages.create(
             meeting_id=meeting.id,
             role="assistant",
@@ -425,15 +464,26 @@ class MeetingChatService:
                 "turnId": turn.id,
                 "pipelineTrace": trace,
                 "queryGraph": redact_structure(result.query_graph) if result.query_graph else None,
+                **({"errorCode": result.error_code} if result.error_code else {}),
             },
         )
-        self.chat_turns.mark_terminal(owned, status=terminal, assistant_message_id=assistant.id, error=result.evidence_state if terminal == "error" else None)
+        self.chat_turns.mark_terminal(
+            owned,
+            status=terminal,
+            assistant_message_id=assistant.id,
+            error=(result.error_code or result.evidence_state) if terminal == "error" else None,
+        )
         meeting.pending_chat_status = None
         self.session.commit()
+        self._emit_pipeline_trace(meeting, turn, trace)
+        self._emit_terminal_outcome(
+            meeting,
+            turn,
+            result,
+            terminal=terminal,
+            trace=trace,
+        )
         if event_callback:
-            if result.answer_origin_kind not in {"llm_synthesis", "extractive_fallback"}:
-                event_callback(_progress_event(turn.id, "output_policy"))
-            event_callback(_progress_event(turn.id, "persistence"))
             event_type = "done" if terminal == "completed" else terminal
             event_callback({
                 "type": event_type,
@@ -476,6 +526,60 @@ class MeetingChatService:
                 duration_ms=stage.get("durationMs") if isinstance(stage.get("durationMs"), int) else None,
                 details=stage.get("details") if isinstance(stage.get("details"), dict) else {},
             )
+
+    def _emit_terminal_outcome(
+        self,
+        meeting,
+        turn,
+        result: ChatPipelineResult,
+        *,
+        terminal: str,
+        trace: dict[str, Any],
+    ) -> None:
+        if terminal != "error" or result.error_code is None:
+            return
+        details: dict[str, Any] = {
+            "turnId": turn.id,
+            "evidenceState": result.evidence_state,
+            "terminalStatus": terminal,
+        }
+        failed_stage = next(
+            (
+                stage
+                for stage in reversed(trace.get("stages", []))
+                if isinstance(stage, dict) and stage.get("status") == "failed"
+            ),
+            None,
+        )
+        if failed_stage is not None:
+            details["failedStage"] = str(failed_stage.get("stage") or "unknown")
+            failure_details = failed_stage.get("details")
+            if isinstance(failure_details, dict):
+                for key in ("errorCode", "validationErrors", "attempts"):
+                    if key in failure_details:
+                        details[key] = failure_details[key]
+        self.operational_logs.emit(
+            level="error",
+            flow="rag",
+            stage="answer_outcome",
+            status="error",
+            message="Transcript Agent answer generation failed.",
+            workspace_id=meeting.owner_user_id,
+            meeting_id=meeting.id,
+            meeting_name=meeting.title,
+            chat={"turnId": turn.id},
+            executor_type="pipeline",
+            resource="chat-turn-lifecycle",
+            operation="persist_error_outcome",
+            version=(
+                str(trace.get("contract"))
+                if isinstance(trace.get("contract"), str)
+                else None
+            ),
+            details=details,
+            error_type=result.error_code,
+            error_message=result.answer,
+        )
 
 
 def _with_input_guardrail_trace(
@@ -575,7 +679,7 @@ def _trace_event_provenance(stage: dict[str, Any]) -> dict[str, Any]:
 
 
 def _turn_status(evidence_state: Any) -> str:
-    return evidence_state if evidence_state in {"clarification_needed", "blocked", "error"} else "completed"
+    return evidence_state if evidence_state in {"blocked", "error"} else "completed"
 
 
 def _effective_answer_quality(

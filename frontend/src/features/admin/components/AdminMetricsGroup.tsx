@@ -1,4 +1,5 @@
 import type { AdminMetric } from "../types/adminTypes";
+import { Badge, type BadgeTone } from "../../../shared/components/Badge";
 import { EmptyState } from "../../../shared/components/EmptyState";
 
 type AdminMetricsGroupProps = {
@@ -17,7 +18,7 @@ export function AdminMetricsGroup({ category, metrics }: AdminMetricsGroupProps)
           <article className={metricCardClassName(metric.name)} key={metric.name}>
             <div className="admin-metric-card__header">
               <strong>{metric.label}</strong>
-              <span className={`metric-state metric-state--${metric.status}`}>{metric.status}</span>
+              <Badge className="metric-state" tone={metricStatusTone[metric.status]}>{metric.status}</Badge>
             </div>
             <div className="admin-metric-card__values">
               {metric.series.map((series, index) => (
@@ -34,6 +35,12 @@ export function AdminMetricsGroup({ category, metrics }: AdminMetricsGroupProps)
     </section>
   );
 }
+
+const metricStatusTone: Record<AdminMetric["status"], BadgeTone> = {
+  ok: "primary",
+  no_data: "warning",
+  unavailable: "danger"
+};
 
 const rowStartMetrics = new Set([
   "postgres_connection_states",

@@ -85,7 +85,7 @@ export function useMeetingChatWatch({
       };
 
       const finishTerminalEvent = (
-        event: Extract<ChatStreamEvent, { type: "done" | "blocked" | "clarification" | "clarification_needed" }>,
+        event: Extract<ChatStreamEvent, { type: "done" | "blocked" }>,
       ) => {
         const hasPersistedMessage = applyPersistedAssistant(event.assistantMessage);
         if (!hasPersistedMessage && statusMessageId) {
@@ -96,9 +96,6 @@ export function useMeetingChatWatch({
                 content,
                 metadata: {
                   ...item.metadata,
-                  ...(event.type === "clarification" || event.type === "clarification_needed"
-                    ? { clarificationNeeded: true, evidenceState: "clarification_needed" as const }
-                    : {}),
                   pending: false,
                   streaming: false,
                 },
@@ -122,23 +119,19 @@ export function useMeetingChatWatch({
                 ? {
                     ...item,
                     content: event.message,
-                    metadata: event.stage === "clarification_needed"
-                      ? { ...item.metadata, clarificationNeeded: true, evidenceState: "clarification_needed" }
-                      : {
-                          ...item.metadata,
-                          pipelineTrace: event.progress && event.progress.length > 0
-                            ? replayLivePipelineStages(event.progress)
-                            : appendLivePipelineStage(
-                                item.metadata.pipelineTrace,
-                                event.stage,
-                                event.details,
-                              ),
-                        },
+                    metadata: {
+                      ...item.metadata,
+                      pipelineTrace: event.progress && event.progress.length > 0
+                        ? replayLivePipelineStages(event.progress)
+                        : appendLivePipelineStage(
+                            item.metadata.pipelineTrace,
+                            event.stage,
+                            event.details,
+                          ),
+                    },
                   }
                 : item)
             );
-          } else if (event.type === "clarification" || event.type === "clarification_needed") {
-            finishTerminalEvent(event);
           } else if (event.type === "done" || event.type === "blocked") {
             finishTerminalEvent(event);
           } else if (event.type === "error" && statusMessageId) {

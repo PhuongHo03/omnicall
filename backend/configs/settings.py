@@ -1,9 +1,14 @@
 from functools import lru_cache
 import os
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.configs.llm_endpoint import (
+    DEFAULT_LLM_ENDPOINT_PATH,
+    SUPPORTED_LLM_ENDPOINT_PATHS,
+)
 
 
 class Settings(BaseSettings):
@@ -137,15 +142,16 @@ class Settings(BaseSettings):
     milvus_port: int = Field(default=19530, alias="MILVUS_PORT")
 
     llm_endpoint_base_url: str = Field(
-        default="http://localhost:8001/v1", min_length=1, alias="LLM_ENDPOINT_BASE_URL"
+        default="http://localhost:8001", min_length=1, alias="LLM_ENDPOINT_BASE_URL"
+    )
+    llm_endpoint_path: str = Field(
+        default=DEFAULT_LLM_ENDPOINT_PATH,
+        alias="LLM_ENDPOINT_PATH",
     )
     llm_endpoint_model: str = Field(
         default="default", min_length=1, alias="LLM_ENDPOINT_MODEL"
     )
     llm_endpoint_api_key: str = Field(default="", alias="LLM_ENDPOINT_API_KEY")
-    llm_endpoint_compatibility: str = Field(
-        default="openai", alias="LLM_ENDPOINT_COMPATIBILITY"
-    )
     llm_endpoint_context_capacity: int = Field(
         default=16384, gt=0, alias="LLM_ENDPOINT_CONTEXT_CAPACITY"
     )
@@ -153,7 +159,7 @@ class Settings(BaseSettings):
         default=4096, gt=0, alias="LLM_ENDPOINT_OUTPUT_CAPACITY"
     )
     llm_endpoint_timeout_seconds: float = Field(
-        default=60.0, gt=0, alias="LLM_ENDPOINT_TIMEOUT_SECONDS"
+        default=180.0, gt=0, alias="LLM_ENDPOINT_TIMEOUT_SECONDS"
     )
     llm_endpoint_max_retries: int = Field(
         default=1, ge=0, alias="LLM_ENDPOINT_MAX_RETRIES"
@@ -163,9 +169,6 @@ class Settings(BaseSettings):
     )
     llm_endpoint_concurrency: int = Field(
         default=4, gt=0, alias="LLM_ENDPOINT_CONCURRENCY"
-    )
-    llm_endpoint_supports_reasoning_control: bool = Field(
-        default=False, alias="LLM_ENDPOINT_SUPPORTS_REASONING_CONTROL"
     )
     ollama_base_url: str = Field(default="http://ollama:11434", alias="OLLAMA_BASE_URL")
     prometheus_url: str = Field(default="http://prometheus:9090", alias="PROMETHEUS_URL")
@@ -229,7 +232,7 @@ class Settings(BaseSettings):
         alias="TRANSCRIPT_RAG_ANSWER_CONTEXT_MAX_CHARS",
     )
     transcript_rag_answer_max_output_tokens: int = Field(
-        default=1200,
+        default=2048,
         ge=64,
         le=2048,
         alias="TRANSCRIPT_RAG_ANSWER_MAX_OUTPUT_TOKENS",
@@ -247,7 +250,7 @@ class Settings(BaseSettings):
         alias="TRANSCRIPT_RAG_ANSWER_STAGE_DEADLINE_SECONDS",
     )
     transcript_rag_answer_repair_count: int = Field(
-        default=1,
+        default=2,
         ge=0,
         le=2,
         alias="TRANSCRIPT_RAG_ANSWER_REPAIR_COUNT",
@@ -292,13 +295,35 @@ class Settings(BaseSettings):
             raise ValueError("LLM_PROMPT_DATA_POLICY must be trusted or redact")
         return normalized
 
-    @field_validator("llm_endpoint_compatibility")
+    @field_validator("llm_endpoint_base_url")
     @classmethod
-    def validate_endpoint_compatibility(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if normalized not in {"openai", "custom-json"}:
+    def validate_llm_endpoint_base_url(cls, value: str) -> str:
+        normalized = value.strip().rstrip("/")
+        parsed = urlsplit(normalized)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+        ):
             raise ValueError(
-                "LLM_ENDPOINT_COMPATIBILITY must be openai or custom-json"
+                "LLM_ENDPOINT_BASE_URL must be an HTTP(S) origin without a path, "
+                "query, or fragment"
+            )
+        return normalized
+
+    @field_validator("llm_endpoint_path", mode="before")
+    @classmethod
+    def validate_llm_endpoint_path(cls, value: object) -> str:
+        normalized = str(value or "").strip()
+        if not normalized:
+            return DEFAULT_LLM_ENDPOINT_PATH
+        if normalized not in SUPPORTED_LLM_ENDPOINT_PATHS:
+            supported = ", ".join(sorted(SUPPORTED_LLM_ENDPOINT_PATHS))
+            raise ValueError(
+                f"Unsupported LLM_ENDPOINT_PATH: {normalized}. "
+                f"Supported values: {supported}"
             )
         return normalized
 
@@ -309,7 +334,9 @@ class Settings(BaseSettings):
             "LLM_PROVIDER", "LLM_API_BASE_URL", "LLM_API_KEY", "LLM_MODEL",
             "LLM_TIMEOUT_SECONDS", "LLM_MAX_RETRIES",
             "LLM_RETRY_BACKOFF_SECONDS", "LLM_FALLBACK_PROVIDER",
-            "LLM_REASONING_MODE",
+            "LLM_REASONING_MODE", "LLM_ENDPOINT_REASONING_MODE",
+            "LLM_ENDPOINT_COMPATIBILITY",
+            "LLM_ENDPOINT_SUPPORTS_REASONING_CONTROL",
         }
         supplied = {str(key).upper() for key in values} if isinstance(values, dict) else set()
         present = sorted((legacy & supplied) | {key for key in legacy if key in os.environ})
@@ -353,8 +380,8 @@ class Settings(BaseSettings):
                 "id": "endpoint-primary",
                 "kind": "endpoint",
                 "baseUrl": self.llm_endpoint_base_url,
+                "endpointPath": self.llm_endpoint_path,
                 "model": self.llm_endpoint_model,
-                "compatibility": self.llm_endpoint_compatibility,
                 "apiKeyEnv": (
                     "LLM_ENDPOINT_API_KEY" if self.llm_endpoint_api_key else ""
                 ),
@@ -364,7 +391,6 @@ class Settings(BaseSettings):
                 "maxRetries": self.llm_endpoint_max_retries,
                 "retryBackoffSeconds": self.llm_endpoint_retry_backoff_seconds,
                 "concurrency": self.llm_endpoint_concurrency,
-                "supportsReasoningControl": self.llm_endpoint_supports_reasoning_control,
             },
         ]
 
@@ -472,6 +498,7 @@ def transcript_agent_runtime_summary(settings: Settings) -> dict[str, object]:
             {
                 "id": item.profile_id,
                 "kind": item.kind,
+                "endpointPath": item.endpoint_path,
                 "model": item.model,
                 "contextCapacity": item.context_capacity,
                 "outputCapacity": item.output_capacity,

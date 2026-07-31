@@ -101,7 +101,7 @@ class MeetingChatMessageResponse(BaseModel):
 
 
 class MeetingChatAcceptedResponse(BaseModel):
-    status: str = "processing"
+    status: Literal["processing"] = "processing"
     message: str = "Question accepted. Answer is being generated."
     turn_id: str | None = None
 

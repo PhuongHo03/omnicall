@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from backend.configs.llm_endpoint import DEFAULT_LLM_ENDPOINT_PATH
+
 
 class LLMProviderError(RuntimeError):
     def __init__(self, message: str, *, retryable: bool = False, code: str = "llm_provider_error") -> None:
@@ -32,14 +34,13 @@ class LLMProvider(Protocol):
 class LLMRequestConfig:
     base_url: str
     model: str
+    endpoint_path: str = DEFAULT_LLM_ENDPOINT_PATH
     api_key: str = ""
     timeout_seconds: float = 60.0
     max_retries: int = 1
     retry_backoff_seconds: float = 0.2
     context_length: int | None = None
     max_output_tokens: int | None = None
-    reasoning_mode: str = "disabled"
-    supports_reasoning_control: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,8 @@ class LLMProviderProfile:
     profile_id: str
     kind: str
     base_url: str
+    endpoint_path: str
     model: str
-    compatibility: str
     api_key_env: str
     context_capacity: int
     output_capacity: int
@@ -56,5 +57,4 @@ class LLMProviderProfile:
     max_retries: int
     retry_backoff_seconds: float
     concurrency: int
-    supports_reasoning_control: bool
     profile_digest: str

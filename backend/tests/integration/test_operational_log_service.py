@@ -160,12 +160,12 @@ class OperationalLogServiceTestCase(unittest.TestCase):
             provider="redis",
             executor_type="cache",
             resource="exact-answer-cache",
-            origin_provider="openai-compatible",
+            origin_provider="openai-chat-completions",
             origin_model="answer-model",
         )
         event = self.service.tail(limit=1)[0]
         self.assertEqual(event["effectiveProvider"], "redis")
-        self.assertEqual(event["originProvider"], "openai-compatible")
+        self.assertEqual(event["originProvider"], "openai-chat-completions")
         self.assertEqual(event["originModel"], "answer-model")
 
     def test_agent_model_stages_keep_models_out_of_version(self) -> None:
@@ -175,14 +175,14 @@ class OperationalLogServiceTestCase(unittest.TestCase):
             stage="agent_synthesis",
             status="succeeded",
             message="Answer synthesized.",
-            provider="openai-compatible",
+            provider="openai-chat-completions",
             model="Qwen/Qwen3.6-35B-A3B",
             executor_type="pipeline",
         )
         event = self.service.tail(limit=1)[0]
 
         self.assertEqual(event["executorType"], "llm")
-        self.assertEqual(event["effectiveProvider"], "openai-compatible")
+        self.assertEqual(event["effectiveProvider"], "openai-chat-completions")
         self.assertEqual(event["effectiveModel"], "Qwen/Qwen3.6-35B-A3B")
         self.assertIsNone(event["version"])
 

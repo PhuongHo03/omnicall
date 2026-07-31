@@ -34,6 +34,15 @@ TRANSCRIPT_ANSWER_DURATION = Histogram(
 )
 _BREAKERS: dict[str, CircuitBreaker] = {}
 _BREAKERS_LOCK = Lock()
+_MODEL_RESPONSE_ERROR_CODES = frozenset(
+    {
+        "llm_content_invalid_json",
+        "llm_content_not_object",
+        "llm_empty_content",
+        "llm_output_exhausted",
+        "llm_response_invalid_json",
+    }
+)
 
 
 class TranscriptAnswerProviderError(RuntimeError):
@@ -222,16 +231,30 @@ class TranscriptAnswerExecutor:
                         )
                     )
                 except Exception as exc:
+                    error_code = _error_code(exc)
+                    outcome = (
+                        "contract_error"
+                        if error_code in _MODEL_RESPONSE_ERROR_CODES
+                        else "provider_error"
+                    )
                     attempt = _attempt(
                         candidate,
                         started=started,
                         timeout=timeout,
-                        outcome="provider_error",
+                        outcome=outcome,
                         repair=repair_index > 0,
-                        error_code=_error_code(exc),
+                        error_code=error_code,
+                        validation_errors=(
+                            (error_code,)
+                            if outcome == "contract_error"
+                            else ()
+                        ),
                     )
                     attempts.append(attempt)
                     _observe(attempt)
+                    if outcome == "contract_error":
+                        validation_errors = (error_code,)
+                        continue
                     break
 
                 validation_errors = (

@@ -79,7 +79,7 @@ describe("PipelineTraceViewer", () => {
     expect(screen.getByText("Đánh giá câu trả lời · Vòng 1")).toBeInTheDocument();
     expect(screen.getByText("Agent chọn tìm kiếm transcript cho 2 mục tiêu bằng 1 công cụ.")).toBeInTheDocument();
     expect(screen.getByText("Đã chạy 1 lượt tìm kiếm và thu thập 2 đoạn bằng chứng liên quan.")).toBeInTheDocument();
-    expect(screen.getByText("hybrid_search")).toBeInTheDocument();
+    expect(screen.getByText("hybrid_search")).toHaveClass("badge", "badge--sm", "badge--info");
     expect(screen.queryByText(/internal-model|internal-profile|evidenceChunkIds/)).not.toBeInTheDocument();
     expect(document.querySelector("pre")).not.toBeInTheDocument();
   });

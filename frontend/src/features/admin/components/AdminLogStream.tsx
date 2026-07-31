@@ -1,4 +1,5 @@
 import { AlertCircle, Bot, CheckCircle2, FileAudio, TriangleAlert, Workflow } from "lucide-react";
+import { Badge, type BadgeTone } from "../../../shared/components/Badge";
 import { EmptyState } from "../../../shared/components/EmptyState";
 
 import type { AdminOperationalLog } from "../types/adminTypes";
@@ -43,7 +44,7 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
             </div>
             <div className="admin-log-event__body">
               <div className="admin-log-event__topline">
-                <span className={`admin-log-level admin-log-level--${event.level}`}>{event.level}</span>
+                <Badge className="admin-log-level" size="sm" tone={logLevelTone(event.level)}>{event.level}</Badge>
                 <strong>{formatStage(event.stage)}</strong>
                 <span>{event.status}</span>
                 <time>{formatTime(event.timestamp)}</time>
@@ -73,6 +74,12 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
       })}
     </div>
   );
+}
+
+function logLevelTone(level: string): BadgeTone {
+  if (level === "error") return "danger";
+  if (level === "warning") return "warning";
+  return "success";
 }
 
 function stringValue(value: unknown): string | null {

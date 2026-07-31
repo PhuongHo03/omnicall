@@ -87,8 +87,7 @@ export type ChatEvidenceState =
   | "not_enough_evidence"
   | "direct"
   | "blocked"
-  | "error"
-  | "clarification_needed";
+  | "error";
 
 export type ChatFeedbackRating = "up" | "down";
 export type ChatFeedbackSelection = ChatFeedbackRating | "neutral";
@@ -150,7 +149,6 @@ export type MeetingChatMessageMetadata = {
   provider?: string;
   model?: string;
   feedbackEligible?: boolean;
-  clarificationNeeded?: boolean;
   pipelineTrace?: PipelineTrace;
   local?: boolean;
   pending?: boolean;
@@ -180,7 +178,7 @@ export type ChatFeedbackResult = {
 };
 
 export type MeetingChatAcceptedResult = {
-  status: "processing" | "clarification_needed";
+  status: "processing";
   message: string;
   turnId: string;
 };
@@ -202,8 +200,6 @@ export type ChatStreamEvent =
     }
   | { type: "token"; token: string }
   | { type: "done"; turnId: string; answer: string; assistantMessage?: MeetingChatMessage }
-  | { type: "clarification"; turnId: string; message: string; assistantMessage?: MeetingChatMessage }
-  | { type: "clarification_needed"; turnId: string; message: string; assistantMessage?: MeetingChatMessage }
   | { type: "blocked"; turnId: string; message: string; assistantMessage?: MeetingChatMessage }
   | { type: "error"; turnId: string; message: string }
   | { type: "connected"; status: string };

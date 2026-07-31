@@ -32,4 +32,5 @@ class TranscriptRAGPipelineAdapter:
             terminal_status=result.terminal_status,
             query_graph=None,
             answer_quality=result.answer_quality,
+            error_code=result.error_code,
         )

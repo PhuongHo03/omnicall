@@ -1,6 +1,4 @@
 
-.workspace-main,
-
 .workspace-main {
   flex: 1;
   min-width: 0;
@@ -29,7 +27,9 @@
   border-radius: var(--radius-lg);
   cursor: pointer;
   color: var(--color-muted);
-  transition: all 0.15s;
+  transition:
+    color var(--duration-fast),
+    background-color var(--duration-fast);
   border: none;
   background: transparent;
   width: 100%;
@@ -48,7 +48,7 @@
 
 .meeting-card-sidebar-title {
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -106,7 +106,7 @@
 .action-bar__title {
   margin: 0;
   font-size: var(--text-md);
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -145,50 +145,7 @@
 }
 
 .status-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 74px;
-  height: 24px;
-  border-radius: var(--radius-pill);
-  padding: 0 10px;
-  font-size: var(--text-sm);
-  font-weight: 900;
-}
-
-.status-pill--neutral {
-  color: var(--color-muted);
-  background: var(--color-faint);
-}
-
-.status-pill--teal {
-  color: var(--color-primary-strong);
-  background: var(--color-primary-soft);
-}
-
-.status-pill--indigo {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-
-.status-pill--blue {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-
-.status-pill--amber {
-  color: var(--color-amber-text);
-  background: var(--color-amber-soft);
-}
-
-.status-pill--green {
-  color: var(--color-success-text);
-  background: var(--color-success-soft);
-}
-
-.status-pill--red {
-  color: var(--color-danger-text);
-  background: var(--color-danger-soft);
 }
 
 /* ── Asset Playback Panel (upgraded) ── */
@@ -229,7 +186,7 @@
   min-height: 80px;
   color: var(--color-muted);
   font-size: var(--text-base);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   background: var(--color-surface-raised);
 }
 
@@ -267,7 +224,7 @@
 
 .apb-metadata__name {
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,7 +245,7 @@
   background: var(--color-surface-raised);
   border-bottom: 1px solid var(--color-border);
   overflow: hidden;
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
   flex-shrink: 0;
 }
 
@@ -349,16 +306,16 @@
 }
 
 .apb-controls__btn--play {
-  width: 36px;
-  height: 36px;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
   border-radius: var(--radius-round);
   background: var(--color-primary);
-  color: var(--color-white);
+  color: var(--color-text-on-primary);
 }
 
 .apb-controls__btn--play:hover:not(:disabled) {
   background: var(--color-primary-strong);
-  color: var(--color-white);
+  color: var(--color-text-on-primary);
 }
 
 .apb-controls__btn--skip {
@@ -447,7 +404,7 @@
   border-radius: var(--radius-lg);
   background: transparent;
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-muted);
   cursor: pointer;
 }
@@ -491,7 +448,7 @@
   justify-content: space-between;
   padding: 8px 14px;
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -500,7 +457,7 @@
 }
 
 .apb-transcript__count {
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   text-transform: none;
   letter-spacing: normal;
 }
@@ -515,7 +472,7 @@
   padding: 8px 14px;
   cursor: pointer;
   border-bottom: 1px solid var(--color-border);
-  transition: background 0.15s;
+  transition: background var(--duration-fast);
   overflow: hidden;
 }
 
@@ -539,7 +496,7 @@
   background: var(--color-primary);
   opacity: 0.08;
   pointer-events: none;
-  transition: width 0.2s linear;
+  transition: width var(--duration-normal) linear;
 }
 
 .apb-transcript__entry-head {
@@ -551,7 +508,7 @@
 
 .apb-transcript__speaker {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-primary);
 }
 
@@ -577,7 +534,7 @@
   background: var(--overlay-backdrop);
   display: flex;
   justify-content: flex-end;
-  animation: drawer-fade-in 0.2s ease;
+  animation: drawer-fade-in var(--duration-normal) ease;
 }
 
 @keyframes drawer-fade-in {
@@ -594,7 +551,7 @@
   box-shadow: var(--shadow-drawer);
   display: flex;
   flex-direction: column;
-  animation: drawer-slide-in 0.25s ease;
+  animation: drawer-slide-in var(--duration-slow) ease;
   overflow: hidden;
 }
 
@@ -615,7 +572,7 @@
 .drawer__header h2 {
   margin: 0;
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text);
 }
 
@@ -627,54 +584,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  margin: auto;
-  width: 100%;
-  grid-column: 1 / -1;
-  gap: 6px;
-  padding: 24px 16px;
-  color: var(--color-muted);
-  text-align: center;
-}
-
-.empty-state--hero {
-  gap: 10px;
-}
-
-.empty-state--hero .empty-state__icon {
-  font-size: var(--icon-empty-hero);
-}
-
-.empty-state--hero .empty-state__message {
-  font-size: var(--text-xl);
-}
-
-.empty-state--hero .empty-state__desc {
-  font-size: var(--text-lg);
-  max-width: 400px;
-}
-
-.empty-state__icon {
-  font-size: var(--icon-empty);
-  line-height: var(--line-height-dense);
-  margin-bottom: 4px;
-}
-
-.empty-state__message {
-  font-size: var(--text-md);
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.empty-state__desc {
-  font-size: var(--text-base);
-  max-width: 320px;
 }
 
 .meeting-progress {
@@ -735,7 +644,7 @@
   background: var(--overlay-panel);
   box-shadow: var(--shadow-panel);
   color: var(--color-primary-strong);
-  font-weight: 800;
+  font-weight: var(--font-weight-heavy);
 }
 
 .event-strip__error {
