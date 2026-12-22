@@ -197,7 +197,6 @@ class TranscriptAgentToolCatalog:
                     owner_user_id=owner_user_id,
                     query=query,
                     limit=limit,
-                    threshold=self.retrieval.transcript_settings.lexical_threshold,
                 )
             ]
         if call.tool == "semantic_search":

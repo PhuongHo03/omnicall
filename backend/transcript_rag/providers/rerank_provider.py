@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import atexit
 import json
+import queue
 import shlex
 import subprocess
+import threading
 from typing import Protocol
 
 from backend.configs.model_runtime import RERANK_COMMAND, RERANK_MODEL
@@ -26,6 +29,78 @@ class TranscriptRerankProvider(Protocol):
         output_k: int,
     ) -> list[RetrievedTranscriptChunk]:
         ...
+
+
+class _RerankProcess:
+    """A model runner that stays up between questions, so the model is loaded once and not per question."""
+
+    def __init__(self, command: str) -> None:
+        self._command = shlex.split(command)
+        self._lock = threading.Lock()
+        self._process: subprocess.Popen | None = None
+        self._answers: queue.Queue[str] = queue.Queue()
+
+    def ask(self, request: str, *, timeout: float) -> str:
+        with self._lock:
+            process = self._process
+            if process is None or process.poll() is not None:
+                process = self._start()
+            try:
+                process.stdin.write(request + "\n")
+                process.stdin.flush()
+                answer = self._answers.get(timeout=timeout)
+            except queue.Empty as exc:
+                self._stop()
+                raise TimeoutError from exc
+            except OSError:
+                self._stop()
+                raise
+            if not answer:
+                self._stop()
+                raise OSError("Rerank process ended without an answer.")
+            return answer
+
+    def close(self) -> None:
+        with self._lock:
+            self._stop()
+
+    def _start(self) -> subprocess.Popen:
+        process = subprocess.Popen(
+            self._command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+        )
+        answers: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=_forward_lines, args=(process.stdout, answers), daemon=True).start()
+        self._process, self._answers = process, answers
+        return process
+
+    def _stop(self) -> None:
+        if self._process is not None:
+            self._process.kill()
+            self._process.wait()
+            self._process = None
+
+
+def _forward_lines(stream, answers: queue.Queue[str]) -> None:
+    for line in stream:
+        answers.put(line)
+    answers.put("")
+
+
+_processes: dict[str, _RerankProcess] = {}
+_processes_lock = threading.Lock()
+
+
+def _process_for(command: str) -> _RerankProcess:
+    with _processes_lock:
+        if command not in _processes:
+            _processes[command] = _RerankProcess(command)
+            atexit.register(_processes[command].close)
+        return _processes[command]
 
 
 class LocalTranscriptRerankProvider:
@@ -67,24 +142,16 @@ class LocalTranscriptRerankProvider:
             "outputK": output_k,
         }
         try:
-            completed = subprocess.run(
-                shlex.split(self.command_template),
-                input=json.dumps(payload, ensure_ascii=False),
-                capture_output=True,
-                text=True,
+            answer = _process_for(self.command_template).ask(
+                json.dumps(payload, ensure_ascii=False),
                 timeout=self.settings.transcript_rag_rerank_timeout_seconds,
-                check=False,
             )
-        except subprocess.TimeoutExpired as exc:
+        except TimeoutError as exc:
             raise TranscriptRerankProviderError("Transcript reranker timed out.") from exc
         except OSError as exc:
-            raise TranscriptRerankProviderError(
-                "Transcript reranker could not start."
-            ) from exc
-        if completed.returncode != 0:
-            raise TranscriptRerankProviderError("Transcript reranker failed.")
+            raise TranscriptRerankProviderError("Transcript reranker failed.") from exc
         try:
-            response = json.loads(completed.stdout)
+            response = json.loads(answer)
         except json.JSONDecodeError as exc:
             raise TranscriptRerankProviderError(
                 "Transcript reranker returned invalid JSON."

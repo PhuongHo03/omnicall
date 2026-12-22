@@ -2,7 +2,7 @@ MODEL_CACHE_DIR = "/models"
 VOICE_FFMPEG_PATH = "ffmpeg"
 VOICE_WORK_DIR = "/tmp/omnicall-audio"
 
-ASR_MODEL = "whisper-medium"
+ASR_MODEL = "whisper-large-v3-turbo"
 ASR_COMPUTE_TYPE = "int8"
 ASR_BEAM_SIZE = 5
 ASR_LANGUAGE = "auto"

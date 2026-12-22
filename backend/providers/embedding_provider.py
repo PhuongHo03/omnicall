@@ -10,6 +10,13 @@ from backend.configs.settings import Settings, get_settings
 from backend.providers.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError
 
 
+# Nomic models are trained with a task prefix on every text. Without it a question and the passage
+# that answers it are placed further apart, and retrieval gets worse without any error being raised.
+_TASK_PREFIXES = {
+    "nomic-embed-text": ("search_query: ", "search_document: "),
+}
+
+
 class EmbeddingProviderError(RuntimeError):
     pass
 
@@ -27,9 +34,11 @@ class TextEmbeddingProvider(Protocol):
     model_name: str
 
     def embed_text(self, text: str) -> TextEmbedding:
+        """Embed one search query."""
         ...
 
     def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        """Embed the passages that queries are matched against."""
         ...
 
 
@@ -41,7 +50,13 @@ class OllamaEmbeddingProvider:
         self.model_name = self.settings.embedding_model
         self.base_url = self.settings.ollama_base_url
         self.expected_dimensions = self.settings.embedding_dimensions
-        self.contract_version = self.settings.embedding_contract_version
+        self.query_prefix, self.document_prefix = _TASK_PREFIXES.get(
+            self.model_name.split(":", 1)[0], ("", "")
+        )
+        # Part of the index identity: transcripts embedded without the prefix are rebuilt, not mixed in.
+        self.contract_version = self.settings.embedding_contract_version + (
+            "+task-prefix" if self.document_prefix else ""
+        )
         self.batch_size = max(1, self.settings.embedding_batch_size)
         self._breaker = CircuitBreaker(
             "ollama-embedding",
@@ -53,12 +68,16 @@ class OllamaEmbeddingProvider:
         self.last_input_count = 0
 
     def embed_text(self, text: str) -> TextEmbedding:
-        return self.embed_texts([text])[0]
+        return self._embed([text], prefix=self.query_prefix)[0]
 
     def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        return self._embed(texts, prefix=self.document_prefix)
+
+    def _embed(self, texts: Sequence[str], *, prefix: str) -> list[TextEmbedding]:
         values = list(texts)
         if not values or any(not isinstance(text, str) or not text.strip() for text in values):
             raise EmbeddingProviderError("Embedding input must contain non-empty text values.")
+        values = [f"{prefix}{text}" for text in values]
         self.last_batch_count = (len(values) + self.batch_size - 1) // self.batch_size
         self.last_input_count = len(values)
         results: list[TextEmbedding] = []
