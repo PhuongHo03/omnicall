@@ -80,6 +80,7 @@ export function MeetingChatPanel({
             disabled={!canChat}
             maxLength={2000}
             rows={1}
+            aria-label="Question about this meeting"
             placeholder={canChat ? "Ask about this meeting\u2026" : "Waiting for response\u2026"}
             onChange={(event) => onQuestionChange(event.target.value)}
             onKeyDown={(event) => {

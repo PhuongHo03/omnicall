@@ -53,11 +53,11 @@ export function AuthScreen({
           <span>Sign in to manage meeting transcripts.</span>
         </div>
         <div className="auth-tabs">
-          <button className={mode === "login" ? "auth-tab auth-tab--active" : "auth-tab"} type="button" onClick={() => onModeChange("login")}>
+          <button className={mode === "login" ? "auth-tab auth-tab--active" : "auth-tab"} type="button" aria-pressed={mode === "login"} onClick={() => onModeChange("login")}>
             <LogIn size={16} />
             Login
           </button>
-          <button className={mode === "register" ? "auth-tab auth-tab--active" : "auth-tab"} type="button" onClick={() => onModeChange("register")}>
+          <button className={mode === "register" ? "auth-tab auth-tab--active" : "auth-tab"} type="button" aria-pressed={mode === "register"} onClick={() => onModeChange("register")}>
             <UserPlus size={16} />
             Register
           </button>
@@ -72,21 +72,21 @@ export function AuthScreen({
           {mode === "register" ? (
             <label>
               <span>Name</span>
-              <input value={displayName} required disabled={isLoading} onChange={(event) => onDisplayNameChange(event.target.value)} />
+              <input value={displayName} autoComplete="name" required disabled={isLoading} onChange={(event) => onDisplayNameChange(event.target.value)} />
             </label>
           ) : null}
           <label>
             <span>Email</span>
-            <input value={email} type="email" pattern="^[^@\s]+@[^@\s]+\.[^@\s]+$" required disabled={isLoading} onChange={(event) => onEmailChange(event.target.value)} />
+            <input value={email} type="email" autoComplete="email" pattern="^[^@\s]+@[^@\s]+\.[^@\s]+$" required disabled={isLoading} onChange={(event) => onEmailChange(event.target.value)} />
           </label>
           <label>
             <span>Password</span>
-            <input value={password} type="password" required disabled={isLoading} onChange={(event) => onPasswordChange(event.target.value)} />
+            <input value={password} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required disabled={isLoading} onChange={(event) => onPasswordChange(event.target.value)} />
           </label>
           {mode === "register" ? (
             <label>
               <span>Confirm password</span>
-              <input value={confirmPassword} type="password" required disabled={isLoading} onChange={(event) => onConfirmPasswordChange(event.target.value)} />
+              <input value={confirmPassword} type="password" autoComplete="new-password" required disabled={isLoading} onChange={(event) => onConfirmPasswordChange(event.target.value)} />
             </label>
           ) : null}
           <IconButton
@@ -98,7 +98,7 @@ export function AuthScreen({
             type="submit"
           />
         </form>
-        {error ? <div className="event-strip event-strip__error">{error}</div> : null}
+        {error ? <div className="event-strip event-strip__error" role="alert">{error}</div> : null}
       </section>
     </main>
   );

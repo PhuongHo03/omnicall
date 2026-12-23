@@ -86,7 +86,7 @@ export function ChatMessageBubble({
         </div>
       ) : null}
       {feedbackEligible ? (
-        <div className="chat-feedback" aria-label="Answer feedback" aria-busy={feedbackPending}>
+        <div className="chat-feedback" role="group" aria-label="Answer feedback" aria-busy={feedbackPending}>
           <button
             type="button"
             className={feedbackRating === "up" ? "chat-feedback__button chat-feedback__button--selected" : "chat-feedback__button"}

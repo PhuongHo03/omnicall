@@ -122,12 +122,7 @@ export function WaveformDisplay({ peaks, progress, isAnalyzing, onSeek }: Wavefo
       <canvas
         ref={canvasRef}
         className="apb-waveform__canvas"
-        role="slider"
-        aria-label="Audio waveform seek"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(progress * 100)}
-        tabIndex={0}
+        aria-hidden="true" // mouse shortcut; the Seek slider in PlayerControls is the keyboard control
         onClick={handleClick}
       />
       {isAnalyzing && (

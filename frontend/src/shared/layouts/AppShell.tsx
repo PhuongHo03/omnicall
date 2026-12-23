@@ -43,6 +43,21 @@ export function AppShell({ account, children, onLogout }: AppShellProps) {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [isMobileOpen]);
+
+  // The expand button only shows on hover, so from the keyboard the collapsed logo expands the sidebar.
+  const activateBrand = () => {
+    if (isSidebarCollapsed) toggleSidebar();
+    else navigate("/meetings");
+  };
+
+  useEffect(() => {
     if (!isUserMenuOpen) return;
     const handleClickOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -68,6 +83,7 @@ export function AppShell({ account, children, onLogout }: AppShellProps) {
 
   return (
     <div className={`app-shell${isSidebarCollapsed ? " app-shell--sidebar-collapsed" : ""}`}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className={`sidebar${isSidebarCollapsed ? " sidebar--collapsed" : ""}${isMobileOpen ? " open" : ""}`}>
         <div
           className="sidebar-brand"
@@ -85,8 +101,9 @@ export function AppShell({ account, children, onLogout }: AppShellProps) {
               className="sidebar-brand-logo"
               role="button"
               tabIndex={0}
-              onClick={() => navigate("/meetings")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate("/meetings"); }}
+              aria-label={isSidebarCollapsed ? "Expand sidebar" : "Omnicall"}
+              onClick={activateBrand}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateBrand(); } }}
             >
               <div className="sidebar-brand-icon">
                 <RadioTower size={18} strokeWidth={2.4} />
@@ -188,6 +205,8 @@ export function AppShell({ account, children, onLogout }: AppShellProps) {
           <button
             className={`sidebar-user${isSidebarCollapsed ? " sidebar-user--collapsed" : ""}`}
             type="button"
+            aria-expanded={isUserMenuOpen}
+            aria-label={isSidebarCollapsed ? `Account: ${account.displayName}` : undefined}
             onClick={() => setIsUserMenuOpen((c) => !c)}
           >
             <div className="sidebar-user-avatar">
@@ -202,8 +221,8 @@ export function AppShell({ account, children, onLogout }: AppShellProps) {
           </button>
         </div>
       </aside>
-      <div className="sidebar-overlay" onClick={() => setIsMobileOpen(false)} />
-      <main className="main-content">
+      <div className="sidebar-overlay" role="presentation" onClick={() => setIsMobileOpen(false)} />
+      <main className="main-content" id="main-content" tabIndex={-1}>
         <div className="mobile-header">
           <IconOnlyButton icon={<PanelLeftOpen size={18} />} label="Open sidebar" onClick={() => setIsMobileOpen(true)} />
           <span className="mobile-header__title">Omnicall</span>

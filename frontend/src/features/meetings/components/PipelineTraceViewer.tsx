@@ -31,7 +31,7 @@ export function PipelineTraceViewer({ isOpen, message, onToggle }: {
         <span className={"sources__chevron" + (isOpen ? " sources__chevron--open" : "")}>&#9662;</span>
       </button>
       {isOpen ? (
-        <div className="flow__panel flow__trace" role="tabpanel">
+        <div className="flow__panel flow__trace" lang="vi">
           <ol className="flow__summary flow__trace-list">
             {displayStages.map((stage, index) => {
               const presentation = presentStage(stage);
@@ -48,7 +48,7 @@ export function PipelineTraceViewer({ isOpen, message, onToggle }: {
                     </div>
                     <p className="flow__trace-description">{presentation.description}</p>
                     {presentation.tools.length > 0 ? (
-                      <div className="flow__tools" aria-label="Tools used">
+                      <div className="flow__tools" role="group" aria-label="Các công cụ đã dùng">
                         {presentation.tools.map((tool) => (
                           <Badge key={tool} size="sm" tone="info">{tool}</Badge>
                         ))}

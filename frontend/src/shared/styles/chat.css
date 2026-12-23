@@ -152,7 +152,7 @@
   background: transparent;
   color: var(--color-muted);
   cursor: pointer;
-  padding: 0.2rem;
+  padding: 5px;
   border-radius: var(--radius-sm);
 }
 
@@ -232,6 +232,7 @@
 
 .citation-card__playback {
   justify-self: start;
+  min-height: 24px;
   border: 0;
   padding: 0;
   background: transparent;

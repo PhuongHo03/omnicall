@@ -142,6 +142,21 @@ its stable model error code from `errorType`; the details panel shows the safe
 `errorMessage` and retains the failed stage and bounded attempt diagnostics in
 event metadata.
 
+## Accessibility
+
+The UI targets WCAG 2.2 AA:
+
+- `shared/hooks/useDialogFocus.ts` moves focus into `Drawer` and
+  `ConfirmDialog`, keeps Tab inside, closes on Escape, and returns focus to the
+  control that opened them.
+- `AppShell` starts with a "Skip to content" link that targets `#main-content`.
+- On the collapsed sidebar, activating the logo expands it, because the expand
+  button only shows on hover.
+- The waveform is a mouse shortcut hidden from assistive technology. The Seek
+  slider in the player is the keyboard control.
+- Vietnamese messages set `lang="vi"`, because the page language is English.
+- Animations stop when the system asks for reduced motion.
+
 ## Verification
 
 Use:
