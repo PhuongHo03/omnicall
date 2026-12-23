@@ -31,11 +31,13 @@ export function MeetingList({ disabled, meetings, selectedMeetingId, onSelect }:
           key={meeting.id}
           className={`meeting-card-sidebar${meeting.id === selectedMeetingId ? " active" : ""}`}
           type="button"
+          aria-current={meeting.id === selectedMeetingId ? "true" : undefined}
           disabled={disabled && meeting.id !== selectedMeetingId}
           onClick={() => onSelect(meeting.id)}
         >
-          <span className={`status-dot status-dot--${statusClass(meeting.status)}`} />
+          <span className={`status-dot status-dot--${statusClass(meeting.status)}`} title={meeting.status} />
           <span className="meeting-card-sidebar-title">{meeting.title}</span>
+          <span className="visually-hidden">{meeting.status}</span>
         </button>
       ))}
     </div>

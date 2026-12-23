@@ -18,13 +18,14 @@ export function MeetingRecordingStatus({ session, uploadProgress, canRetry, onDi
   if (session.phase === "failed" || session.phase === "recoverable") {
     return (
       <EmptyState
+        lang="vi"
         message={session.isPartial ? "Đã khôi phục một phần bản ghi" : "Bản ghi đang chờ tải lại"}
         description={session.error ?? "Bản ghi được lưu an toàn trong trình duyệt này."}
       >
         <div className="action-bar__right">
-          <IconButton icon={<RotateCcw size={16} />} label="Retry" disabled={!canRetry} title={canRetry ? "Retry recording upload" : "The original meeting is no longer uploadable"} variant="primary" onClick={onRetry} />
-          <IconButton icon={<Download size={16} />} label="Download" title="Download recording" variant="secondary" onClick={onDownload} />
-          <IconButton icon={<Trash2 size={16} />} label="Discard" title="Discard recording" variant="danger" onClick={onDiscard} />
+          <IconButton icon={<RotateCcw size={16} />} lang="en" label="Retry" disabled={!canRetry} title={canRetry ? "Retry recording upload" : "The original meeting is no longer uploadable"} variant="primary" onClick={onRetry} />
+          <IconButton icon={<Download size={16} />} lang="en" label="Download" title="Download recording" variant="secondary" onClick={onDownload} />
+          <IconButton icon={<Trash2 size={16} />} lang="en" label="Discard" title="Discard recording" variant="danger" onClick={onDiscard} />
         </div>
         {session.storageWarning && <p role="alert">{session.storageWarning}</p>}
       </EmptyState>
@@ -39,7 +40,7 @@ export function MeetingRecordingStatus({ session, uploadProgress, canRetry, onDi
   }[session.phase] ?? "Đang chuẩn bị bản ghi…";
 
   return (
-    <EmptyState message={message} description={session.storageWarning ?? undefined}>
+    <EmptyState lang="vi" message={message} description={session.storageWarning ?? undefined}>
       {session.phase === "uploading" && (
         <MeetingProgressBar label="Recording upload progress" value={uploadProgress ?? 0} />
       )}

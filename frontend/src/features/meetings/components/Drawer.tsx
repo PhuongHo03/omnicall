@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { IconOnlyButton } from "../../../shared/components/IconOnlyButton";
+import { useDialogFocus } from "../../../shared/hooks/useDialogFocus";
 
 type DrawerProps = {
   isOpen: boolean;
@@ -11,14 +12,8 @@ type DrawerProps = {
 };
 
 export function Drawer({ isOpen, title, ariaLabel, children, onClose }: DrawerProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -32,6 +27,7 @@ export function Drawer({ isOpen, title, ariaLabel, children, onClose }: DrawerPr
   return (
     <div className="drawer-backdrop" role="presentation" onClick={onClose}>
       <aside
+        ref={drawerRef}
         className="drawer"
         role="dialog"
         aria-label={ariaLabel}

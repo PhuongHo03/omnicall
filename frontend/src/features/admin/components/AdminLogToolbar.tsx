@@ -79,12 +79,13 @@ export function AdminLogToolbar({
       )}
 
       {mode === "detail" && level && onLevelChange && (
-        <div className="admin-log-levels" aria-label="Log level">
+        <div className="admin-log-levels" role="group" aria-label="Log level">
           {(["all", "info", "warning", "error"] as const).map((value) => (
             <button
               className={level === value ? "admin-log-levels__item admin-log-levels__item--active" : "admin-log-levels__item"}
               key={value}
               type="button"
+              aria-pressed={level === value}
               onClick={() => onLevelChange(value)}
             >
               {value === "all" ? "All" : value.charAt(0).toUpperCase() + value.slice(1)}

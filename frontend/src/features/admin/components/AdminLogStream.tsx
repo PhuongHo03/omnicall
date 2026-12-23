@@ -18,7 +18,7 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
   }
 
   return (
-    <div className="admin-log-stream" role="list">
+    <div className="admin-log-stream">
       {logs.map((event) => {
         const fileName = stringValue(event.file.name);
         const question = stringValue(event.chat.questionPreview) ?? stringValue(event.chat.question);
@@ -35,7 +35,7 @@ export function AdminLogStream({ logs, selectedEventId, onSelect, meetingNameOve
             className={isSelected ? "admin-log-event admin-log-event--selected" : "admin-log-event"}
             key={event.id}
             type="button"
-            role="listitem"
+            aria-pressed={isSelected}
             onClick={() => onSelect(event.id)}
           >
             <div className={`admin-log-event__rail admin-log-event__rail--${event.level}`}>

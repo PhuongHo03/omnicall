@@ -134,7 +134,7 @@ export function MeetingsScreen({
 
     if (isUploading) {
       return (
-        <EmptyState message="Đang tải tệp lên...">
+        <EmptyState lang="vi" message="Đang tải tệp lên...">
           <MeetingProgressBar label="Upload progress" value={workspace.uploadProgress ?? 0} />
         </EmptyState>
       );
@@ -142,7 +142,7 @@ export function MeetingsScreen({
 
     if (showProcessingProgress) {
       return (
-        <EmptyState message={meetingStatus === "QUEUED" ? "Đang chờ xử lý..." : "Đang xử lý meeting..."}>
+        <EmptyState lang="vi" message={meetingStatus === "QUEUED" ? "Đang chờ xử lý..." : "Đang xử lý meeting..."}>
           <MeetingProgressBar
             label={meetingStatus === "QUEUED" ? "Processing queue" : "Meeting processing"}
             indeterminate
@@ -153,7 +153,7 @@ export function MeetingsScreen({
 
     if (meetingStatus === "FAILED") {
       const failure = meetingFailurePresentation(workspace.selectedMeeting?.failureCode ?? null);
-      return <EmptyState message={failure.message} description={failure.description} />;
+      return <EmptyState lang="vi" message={failure.message} description={failure.description} />;
     }
 
     const messageByStatus = {
@@ -161,7 +161,7 @@ export function MeetingsScreen({
       UPLOADED: "Tệp đã tải lên, nhấn Process để bắt đầu",
     } as const;
 
-    return <EmptyState message={messageByStatus[meetingStatus as keyof typeof messageByStatus] ?? "Upload and process a meeting to start chatting."} />;
+    return <EmptyState lang="vi" message={messageByStatus[meetingStatus as keyof typeof messageByStatus] ?? "Upload and process a meeting to start chatting."} />;
   };
 
   return (

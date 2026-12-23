@@ -8,7 +8,7 @@ export function MeetingProgressBar({ label, value, indeterminate = false }: Meet
   const clampedValue = Math.min(100, Math.max(0, value ?? 0));
 
   return (
-    <div className="meeting-progress" aria-label={label}>
+    <div className="meeting-progress">
       <div className="meeting-progress__label">{label}</div>
       <div
         className={`meeting-progress__track${indeterminate ? " meeting-progress__track--indeterminate" : ""}`}

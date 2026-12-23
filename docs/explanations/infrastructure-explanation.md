@@ -107,6 +107,12 @@ snapshots and meeting exports must not be retained inside the repository.
 The ignored `.env` contains deployment secrets and should be readable only by
 its owner (`0600`); `.env.example` remains the non-secret template.
 
+## Continuous Integration
+
+`.github/workflows/docker-build.yml` builds the backend, frontend, and
+model-init images on every pull request and on manual runs. It publishes
+nothing. The job summary shows the build time and image size.
+
 ## Deployment
 
 ```bash

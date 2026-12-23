@@ -354,7 +354,7 @@
 
 .admin-log-search:focus-within {
   border-color: var(--color-primary);
-  box-shadow: var(--focus-ring-soft);
+  box-shadow: var(--focus-ring);
 }
 
 .admin-log-search input {
@@ -417,7 +417,7 @@
 
 .admin-log-tail:focus-within {
   border-color: var(--color-primary);
-  box-shadow: var(--focus-ring-soft);
+  box-shadow: var(--focus-ring);
 }
 
 .admin-log-tail select:focus {

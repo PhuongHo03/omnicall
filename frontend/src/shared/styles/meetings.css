@@ -352,6 +352,11 @@
   min-width: 0;
 }
 
+.apb-controls__progress-track:focus-within {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}
+
 .apb-controls__progress-input {
   position: absolute;
   inset: 0;
@@ -426,7 +431,7 @@
 
 .apb-controls__volume-input {
   width: 70px;
-  height: 4px;
+  height: 24px;
   cursor: pointer;
   accent-color: var(--color-primary);
 }

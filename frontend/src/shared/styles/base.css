@@ -64,6 +64,11 @@ textarea {
   outline: none;
 }
 
+::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
 input,
 select {
   height: var(--control-height-md);
@@ -82,4 +87,44 @@ select:focus,
 textarea:focus {
   border-color: var(--color-primary);
   box-shadow: var(--focus-ring);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1100;
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  color: var(--color-text-on-primary);
+  background: var(--color-primary);
+  font-weight: var(--font-weight-bold);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

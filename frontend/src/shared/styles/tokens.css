@@ -69,10 +69,10 @@
   --color-border: #e5e7eb;
   --color-border-strong: #d1d5db;
   --color-text: #1a1c23;
-  --color-muted: #6b7280;
+  --color-muted: #4b5563;
   --color-faint: #e5e7eb;
-  --color-primary: #0d9488;
-  --color-primary-strong: #0f766e;
+  --color-primary: #0f766e;
+  --color-primary-strong: #115e59;
   --color-primary-soft: #ccfbf1;
   --color-accent: #6366f1;
   --color-accent-soft: #e0e7ff;
@@ -81,7 +81,7 @@
   --color-info-text: #1e40af;
   --color-amber: #f59e0b;
   --color-amber-soft: #fef3c7;
-  --color-danger: #ef4444;
+  --color-danger: #dc2626;
   --color-danger-soft: #fee2e2;
   --color-success: #22c55e;
   --color-success-soft: #dcfce7;
@@ -106,9 +106,7 @@
   --shadow-dialog: 0 24px 70px rgba(23, 33, 28, 0.24);
   --shadow-drawer: -4px 0 24px rgba(0, 0, 0, 0.12);
   --shadow-sidebar-mobile: 4px 0 24px rgba(0, 0, 0, 0.2);
-  --focus-ring: 0 0 0 3px rgba(33, 97, 77, 0.16);
-  --focus-ring-soft: 0 0 0 3px rgba(33, 97, 77, 0.1);
-  --focus-ring-primary: 0 0 0 3px rgba(13, 148, 136, 0.1);
+  --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -124,7 +122,7 @@
   --color-border: #2e3140;
   --color-border-strong: #3b3f50;
   --color-text: #e5e7eb;
-  --color-muted: #9ca3af;
+  --color-muted: #aeb5c0;
   --color-faint: #2a2d37;
   --color-primary: #2dd4bf;
   --color-primary-strong: #5eead4;
