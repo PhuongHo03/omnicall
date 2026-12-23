@@ -82,8 +82,10 @@ The Agent selects either:
   `semantic_search`, `transcript_overview`, `speaker_roster`, `time_range`, or
   `expand_context`.
 
-Retrieved candidates are fused with RRF, reranked, bounded in an evidence
-ledger, synthesized, reviewed, and citation-validated. The Agent may revise its
+Retrieved candidates are fused with RRF (vector results weigh three times the
+keyword results), and the best 20 are reranked by a model runner that stays
+loaded between questions. When the reranker times out, the fused order is kept.
+The result is bounded in an evidence ledger, synthesized, reviewed, and citation-validated. The Agent may revise its
 tool plan and run another retrieval round within configured round/tool/evidence
 limits. Planning, synthesis, and review use the single configured
 OpenAI-compatible endpoint. `LLM_ENDPOINT_BASE_URL` supplies only the endpoint

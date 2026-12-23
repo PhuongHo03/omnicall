@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     vad_energy_threshold: float = Field(default=0.012, alias="VAD_ENERGY_THRESHOLD")
     asr_timeout_seconds: float = Field(default=120.0, alias="ASR_TIMEOUT_SECONDS")
     asr_timeout_realtime_factor: float = Field(default=1.0, alias="ASR_TIMEOUT_REALTIME_FACTOR")
-    asr_model: str = Field(default="whisper-medium", alias="ASR_MODEL")
+    asr_model: str = Field(default="whisper-large-v3-turbo", alias="ASR_MODEL")
     asr_compute_type: str = Field(default="int8", alias="ASR_COMPUTE_TYPE")
     asr_beam_size: int = Field(default=5, alias="ASR_BEAM_SIZE")
     asr_language: str = Field(default="auto", alias="ASR_LANGUAGE")
@@ -105,8 +105,8 @@ class Settings(BaseSettings):
         le=1.0,
         alias="ASR_MAX_NO_SPEECH_PROBABILITY",
     )
-    embedding_model: str = Field(default="nomic-embed-text", alias="EMBEDDING_MODEL")
-    embedding_dimensions: int = Field(default=768, alias="EMBEDDING_DIMENSIONS")
+    embedding_model: str = Field(default="bge-m3", alias="EMBEDDING_MODEL")
+    embedding_dimensions: int = Field(default=1024, alias="EMBEDDING_DIMENSIONS")
     embedding_timeout_seconds: float = Field(
         default=30.0,
         ge=0.1,
@@ -124,9 +124,6 @@ class Settings(BaseSettings):
     embedding_contract_version: str = Field(default="v1", alias="EMBEDDING_CONTRACT_VERSION")
     transcript_rag_rerank_timeout_seconds: float = Field(
         default=30.0, alias="TRANSCRIPT_RAG_RERANK_TIMEOUT_SECONDS"
-    )
-    transcript_rag_lexical_threshold: float = Field(
-        default=0.12, alias="TRANSCRIPT_RAG_LEXICAL_THRESHOLD"
     )
     guardrail_model: str = Field(default="llama-guard3:1b", alias="GUARDRAIL_MODEL")
     guardrail_timeout_seconds: float = Field(default=60.0, alias="GUARDRAIL_TIMEOUT_SECONDS")

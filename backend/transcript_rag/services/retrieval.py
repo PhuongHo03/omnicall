@@ -65,7 +65,6 @@ class TranscriptRetrievalService:
             owner_user_id=owner_user_id,
             query=query,
             limit=candidate_limit,
-            threshold=self.transcript_settings.lexical_threshold,
         )
         lexical = [
             RetrievedTranscriptChunk(
@@ -122,7 +121,8 @@ class TranscriptRetrievalService:
             vector,
             limit=candidate_limit,
             rrf_k=self.transcript_settings.rrf_k,
-        )
+            vector_weight=self.transcript_settings.vector_weight,
+        )[: self.transcript_settings.rerank_candidate_limit]
         rerank_started = time.perf_counter()
         rerank_error: str | None = None
         try:
@@ -176,6 +176,7 @@ class TranscriptRetrievalService:
             "fusion": {
                 "candidateCount": len(fused),
                 "rrfK": self.transcript_settings.rrf_k,
+                "vectorWeight": self.transcript_settings.vector_weight,
             },
             "rerank": {
                 "provider": self.rerank_provider.provider_name,
@@ -199,9 +200,10 @@ def _rrf(
     *,
     limit: int,
     rrf_k: int,
+    vector_weight: float,
 ) -> list[RetrievedTranscriptChunk]:
     state: dict[str, dict] = {}
-    for source, candidates in (("lexical", lexical), ("vector", vector)):
+    for source, candidates, weight in (("lexical", lexical, 1.0), ("vector", vector, vector_weight)):
         for rank, candidate in enumerate(candidates, start=1):
             item = state.setdefault(
                 candidate.record.chunk_id,
@@ -213,7 +215,7 @@ def _rrf(
                     "vector_rank": None,
                 },
             )
-            item["score"] += 1.0 / (rrf_k + rank)
+            item["score"] += weight / (rrf_k + rank)
             item["raw"] = max(float(item["raw"]), float(candidate.score))
             item[f"{source}_rank"] = rank
     ranked = sorted(

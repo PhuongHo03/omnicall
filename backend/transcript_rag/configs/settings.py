@@ -16,7 +16,6 @@ class TranscriptRAGSettings:
     candidate_limit: int
     rerank_output_k: int
     context_max_chunks: int
-    lexical_threshold: float
     answer_context_max_chars: int = 8000
     answer_max_output_tokens: int = 2048
     answer_attempt_timeout_seconds: float = 180.0
@@ -26,7 +25,10 @@ class TranscriptRAGSettings:
     agent_max_tool_calls: int = 4
     agent_max_goals: int = 4
     agent_max_evidence_chunks: int = 10
-    rrf_k: int = 60
+    # Chosen on the QMSum validation meetings with bge-m3. The reranker sees fewer, better candidates.
+    rrf_k: int = 10
+    vector_weight: float = 3.0
+    rerank_candidate_limit: int = 20
 
     @classmethod
     def from_app_settings(cls, settings) -> "TranscriptRAGSettings":
@@ -57,9 +59,6 @@ class TranscriptRAGSettings:
             ),
             context_max_chunks=max(
                 1, int(getattr(settings, "transcript_rag_context_max_chunks", 12))
-            ),
-            lexical_threshold=float(
-                getattr(settings, "transcript_rag_lexical_threshold", 0.12)
             ),
             answer_context_max_chars=max(
                 1000,

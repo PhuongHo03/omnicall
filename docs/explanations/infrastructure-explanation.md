@@ -35,7 +35,6 @@ RAG settings include:
 | `TRANSCRIPT_RAG_CANDIDATE_LIMIT` | Retrieval candidate bound |
 | `TRANSCRIPT_RAG_RERANK_OUTPUT_K` | Reranked context bound |
 | `TRANSCRIPT_RAG_RERANK_TIMEOUT_SECONDS` | Local reranker timeout |
-| `TRANSCRIPT_RAG_LEXICAL_THRESHOLD` | PostgreSQL lexical threshold |
 | `TRANSCRIPT_RAG_AGENT_*` | Agent rounds, tools, goals, and evidence bounds |
 | `TRANSCRIPT_RAG_ANSWER_MAX_OUTPUT_TOKENS` | Per-attempt structured answer budget; defaults to 2048 |
 | `TRANSCRIPT_RAG_ANSWER_REPAIR_COUNT` | Bounded contract repairs; defaults to 2 |
@@ -67,10 +66,17 @@ reasoning in text mode, while the existing 300-second stage and turn deadlines
 remain the hard upper bounds. These bounds do not turn a server that ignores
 Responses structured output into a contract-compliant endpoint.
 
-`ollama-init` pulls only `nomic-embed-text` and `llama-guard3:1b`, then
+`ollama-init` pulls only `bge-m3` and `llama-guard3:1b`, then
 prewarms the guardrail model. No generative LLM is downloaded into the managed
 Ollama volume. Agent planning, synthesis, and review depend on the configured
 OpenAI-compatible Chat Completions or Responses endpoint.
+
+The Milvus transcript collection has a fixed vector size. When
+`EMBEDDING_DIMENSIONS` changes, for example from `nomic-embed-text` (768) to
+`bge-m3` (1024), the backend drops the collection and creates it again, so
+meetings processed earlier have no vectors until they are processed again.
+Keep `EMBEDDING_MODEL=nomic-embed-text` and `EMBEDDING_DIMENSIONS=768` in
+`.env` to stay on the old index.
 
 ## Data Migration
 

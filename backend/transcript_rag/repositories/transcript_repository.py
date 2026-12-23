@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.models.meeting_models import Meeting
@@ -169,42 +171,35 @@ class TranscriptRAGRepository:
         owner_user_id: str,
         query: str,
         limit: int,
-        threshold: float,
     ) -> list[tuple[TranscriptRAGChunk, float]]:
-        normalized = query.casefold().strip()
-        tokens = _meaningful_tokens(normalized)
-        similarity = func.similarity(
-            func.lower(TranscriptRAGChunk.retrieval_text), normalized
-        )
-        predicates = [similarity >= max(0.01, float(threshold))]
-        predicates.extend(
-            func.lower(TranscriptRAGChunk.retrieval_text).contains(token)
-            for token in tokens[:12]
-        )
+        """Rank the chunks of one meeting by BM25.
+
+        A meeting has tens of chunks, so reading them all costs less than keeping a separate text index, and words that
+        are rare in this meeting can count for more than words said in every chunk.
+        """
+        query_tokens = set(_meaningful_tokens(query))
+        if not query_tokens:
+            return []
         statement = (
-            select(TranscriptRAGChunk, similarity.label("trigram_score"))
+            select(TranscriptRAGChunk)
             .join(Meeting, Meeting.id == TranscriptRAGChunk.meeting_id)
             .where(
                 TranscriptRAGChunk.meeting_id == meeting_id,
                 Meeting.owner_user_id == owner_user_id,
-                or_(*predicates),
             )
-            .order_by(similarity.desc(), TranscriptRAGChunk.sequence_no.asc())
-            .limit(max(limit * 3, limit))
+            .order_by(TranscriptRAGChunk.sequence_no.asc())
         )
-        rows = self.session.execute(statement).all()
-        query_tokens = set(tokens)
-        scored: list[tuple[TranscriptRAGChunk, float]] = []
-        for record, trigram_score in rows:
-            record_tokens = set(_meaningful_tokens(record.retrieval_text))
-            overlap = len(query_tokens.intersection(record_tokens)) / max(
-                1, len(query_tokens)
-            )
-            phrase = 1.0 if normalized and normalized in record.retrieval_text.casefold() else 0.0
-            score = (0.55 * overlap) + (0.35 * float(trigram_score or 0)) + (0.10 * phrase)
-            scored.append((record, round(score, 6)))
-        scored.sort(key=lambda item: (-item[1], item[0].sequence_no))
-        return scored[:limit]
+        records = list(self.session.scalars(statement))
+        scores = _bm25_scores(
+            [_meaningful_tokens(record.retrieval_text) for record in records], query_tokens
+        )
+        ranked = [
+            (record, round(score, 6))
+            for record, score in zip(records, scores, strict=True)
+            if score > 0
+        ]
+        ranked.sort(key=lambda item: (-item[1], item[0].sequence_no))
+        return ranked[:limit]
 
     def list_by_chunk_ids(
         self,
@@ -376,6 +371,28 @@ def _meaningful_tokens(value: str) -> list[str]:
         token
         for token in re.findall(r"[\wÀ-ỹ]+", value.casefold(), flags=re.UNICODE)
         if len(token) >= 2 and token not in _STOPWORDS
+    ]
+
+
+def _bm25_scores(
+    documents: list[list[str]], query_tokens: set[str], *, k1: float = 1.2, b: float = 0.75
+) -> list[float]:
+    if not documents:
+        return []
+    counts = [Counter(tokens) for tokens in documents]
+    average_length = sum(map(len, documents)) / len(documents) or 1.0
+    weights = {}
+    for token in query_tokens:
+        containing = sum(token in count for count in counts)
+        weights[token] = math.log(1 + (len(documents) - containing + 0.5) / (containing + 0.5))
+    return [
+        sum(
+            weights[token] * count[token] * (k1 + 1)
+            / (count[token] + k1 * (1 - b + b * len(tokens) / average_length))
+            for token in query_tokens
+            if count[token]
+        )
+        for count, tokens in zip(counts, documents, strict=True)
     ]
 
 

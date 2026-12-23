@@ -8,6 +8,7 @@ class EmbeddingProviderTestCase(unittest.TestCase):
     def _provider(self, **overrides) -> OllamaEmbeddingProvider:
         values = {
             "OLLAMA_BASE_URL": "http://ollama:11434",
+            "EMBEDDING_MODEL": "model-without-task-prefix",
             "EMBEDDING_DIMENSIONS": 3,
             "EMBEDDING_BATCH_SIZE": 2,
             "EMBEDDING_MAX_RETRIES": 0,
@@ -30,6 +31,24 @@ class EmbeddingProviderTestCase(unittest.TestCase):
         self.assertEqual(calls[0][1]["input"], ["first", "second"])
         self.assertEqual([item.vector for item in results], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
         self.assertEqual(results[0].contract_version, "v1")
+
+    def test_nomic_queries_and_passages_get_their_task_prefix(self) -> None:
+        for model in ("nomic-embed-text", "nomic-embed-text:latest"):
+            provider = self._provider(EMBEDDING_MODEL=model)
+            inputs = []
+
+            def post_json(path, payload):
+                inputs.append(payload["input"])
+                return {"embeddings": [[1, 0, 0]]}
+
+            provider._post_json = post_json
+            provider.embed_text("ngân sách quý 4?")
+            result = provider.embed_texts(["Lan: ngân sách là 2 tỷ"])
+
+            self.assertEqual(
+                inputs, ["search_query: ngân sách quý 4?", "search_document: Lan: ngân sách là 2 tỷ"]
+            )
+            self.assertEqual(result[0].contract_version, "v1+task-prefix")
 
     def test_batch_embedding_splits_into_configured_batches(self) -> None:
         provider = self._provider(EMBEDDING_BATCH_SIZE=2)
