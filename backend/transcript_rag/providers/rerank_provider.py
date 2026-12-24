@@ -2,15 +2,20 @@ from __future__ import annotations
 
 import atexit
 import json
+import logging
 import queue
 import shlex
 import subprocess
+import tempfile
 import threading
 from typing import Protocol
 
 from backend.configs.model_runtime import RERANK_COMMAND, RERANK_MODEL
 from backend.configs.settings import Settings, get_settings
 from backend.transcript_rag.dtos.contracts import RetrievedTranscriptChunk
+
+
+logger = logging.getLogger(__name__)
 
 
 class TranscriptRerankProviderError(RuntimeError):
@@ -38,6 +43,7 @@ class _RerankProcess:
         self._command = shlex.split(command)
         self._lock = threading.Lock()
         self._process: subprocess.Popen | None = None
+        self._errors = None
         self._answers: queue.Queue[str] = queue.Queue()
 
     def ask(self, request: str, *, timeout: float) -> str:
@@ -56,8 +62,9 @@ class _RerankProcess:
                 self._stop()
                 raise
             if not answer:
+                reason = self._last_error()
                 self._stop()
-                raise OSError("Rerank process ended without an answer.")
+                raise OSError(f"Rerank process ended without an answer. {reason}".strip())
             return answer
 
     def close(self) -> None:
@@ -65,11 +72,12 @@ class _RerankProcess:
             self._stop()
 
     def _start(self) -> subprocess.Popen:
+        self._errors = tempfile.TemporaryFile()
         process = subprocess.Popen(
             self._command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=self._errors,
             text=True,
             encoding="utf-8",
         )
@@ -78,11 +86,22 @@ class _RerankProcess:
         self._process, self._answers = process, answers
         return process
 
+    def _last_error(self) -> str:
+        if self._errors is None:
+            return ""
+        end = self._errors.seek(0, 2)
+        self._errors.seek(max(0, end - 2000))
+        lines = self._errors.read().decode("utf-8", "replace").strip().splitlines()
+        return lines[-1][:300] if lines else ""
+
     def _stop(self) -> None:
         if self._process is not None:
             self._process.kill()
             self._process.wait()
             self._process = None
+        if self._errors is not None:
+            self._errors.close()
+            self._errors = None
 
 
 def _forward_lines(stream, answers: queue.Queue[str]) -> None:
@@ -149,6 +168,7 @@ class LocalTranscriptRerankProvider:
         except TimeoutError as exc:
             raise TranscriptRerankProviderError("Transcript reranker timed out.") from exc
         except OSError as exc:
+            logger.warning("Transcript reranker failed: %s", exc)
             raise TranscriptRerankProviderError("Transcript reranker failed.") from exc
         try:
             response = json.loads(answer)

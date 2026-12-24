@@ -23,6 +23,22 @@ class TranscriptAgentLanguagePrivacyTestCase(unittest.TestCase):
         self.assertEqual(result.code, "vi")
         self.assertEqual(result.source, "current_question")
 
+    def test_english_answer_that_repeats_the_is_still_english(self) -> None:
+        answer = (
+            "The group liked the remote and the Project Manager said the price is fair. "
+            "Nguyễn Minh agreed with the plan."
+        )
+        self.assertIs(TranscriptLanguageService().matches(answer, "en"), True)
+
+    def test_vietnamese_answer_with_shared_spellings_is_still_vietnamese(self) -> None:
+        answer = "Do lỗi do máy chủ, nhóm quyết định hoãn. To nhất là lỗi do mạng, theo cuộc họp sprint planning."
+        self.assertIs(TranscriptLanguageService().matches(answer, "vi"), True)
+
+    def test_answer_in_the_other_language_is_a_mismatch(self) -> None:
+        service = TranscriptLanguageService()
+        self.assertIs(service.matches("The team agreed to ship the build and the docs.", "vi"), False)
+        self.assertIs(service.matches("Nhóm đồng ý phát hành bản dựng và tài liệu.", "en"), False)
+
     def test_language_neutral_followup_inherits_conversation(self) -> None:
         service = TranscriptLanguageService()
 

@@ -153,14 +153,14 @@ class TranscriptLanguageService:
 
     def matches(self, text: str, expected: str) -> bool | None:
         vi_score, en_score = _language_scores(text)
+        vi_score = max(vi_score, _marked_word_count(text))
         expected_base = expected.casefold().split("-", 1)[0]
-        if expected_base == "vi" and en_score >= 3:
-            return False
-        if expected_base == "en" and (
-            any(character in _VIETNAMESE_MARKS for character in text.casefold())
-            or vi_score >= 3
-        ):
-            return False
+        # The two word lists share spellings ("the", "do", "to"), and an answer may
+        # quote names in the other language, so compare the scores, not one count.
+        if expected_base == "vi" and max(vi_score, en_score) >= 3:
+            return vi_score >= en_score
+        if expected_base == "en" and max(vi_score, en_score) >= 3:
+            return en_score >= vi_score
         detected = detect_language(text)
         if detected is None:
             return None
@@ -201,3 +201,8 @@ def _language_scores(text: str) -> tuple[int, int]:
     vi_score = sum(word in _VIETNAMESE_WORDS for word in words)
     en_score = sum(word in _ENGLISH_WORDS for word in words)
     return vi_score, en_score
+
+
+def _marked_word_count(text: str) -> int:
+    words = re.findall(r"[^\W\d_]+", text.casefold(), flags=re.UNICODE)
+    return sum(any(character in _VIETNAMESE_MARKS for character in word) for word in words)

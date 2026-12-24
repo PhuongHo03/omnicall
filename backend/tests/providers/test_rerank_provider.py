@@ -19,7 +19,7 @@ for line in sys.stdin:
     if request["query"] == "slow":
         time.sleep(30)
     if request["query"] == "crash":
-        sys.exit(1)
+        sys.exit("out of memory")
     if request["query"] == "garbage":
         print("not json", flush=True)
         continue
@@ -71,6 +71,13 @@ def test_reports_a_failed_runner_and_recovers(provider, query):
         provider.rerank(query=query, candidates=_candidates("a"), output_k=1)
 
     assert provider.rerank(query="q", candidates=_candidates("a"), output_k=1)
+
+
+def test_logs_why_the_runner_died(provider, caplog):
+    with pytest.raises(TranscriptRerankProviderError):
+        provider.rerank(query="crash", candidates=_candidates("a"), output_k=1)
+
+    assert "out of memory" in caplog.text
 
 
 def test_a_timeout_replaces_the_process_so_late_answers_are_never_mixed_up(provider):
