@@ -44,6 +44,22 @@ external model, vector, storage, queue, and guardrail calls. `transcript_rag`
 contains the full Agent and retrieval implementation without importing another
 RAG runtime.
 
+## Requests In Flight
+
+`InFlightLimitMiddleware` is the outermost middleware. One API process handles at
+most `MAX_IN_FLIGHT_REQUESTS` requests at once (15 by default) and the rest wait
+in memory. Each request holds one database connection while it waits for a worker
+thread, so the value must stay at or below the SQLAlchemy pool (5 plus 10
+overflow). Above that, waiting threads and waiting connections block each other
+and the API stops answering.
+
+The chat event stream closes its database session before it starts sending, and
+gives its place back when the response starts, so open chat panels do not use up
+either limit. Each open stream still occupies one of the 40 worker threads.
+
+The meeting list loads the newest asset and the transcript index of a whole page
+with one query each.
+
 ## Meeting Processing
 
 ```text

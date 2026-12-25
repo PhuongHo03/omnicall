@@ -110,6 +110,17 @@ class MeetingAssetRepository:
         )
         return self.session.scalars(statement).first()
 
+    def get_latest_for_meetings(self, meeting_ids: list[str]) -> dict[str, MeetingAsset]:
+        if not meeting_ids:
+            return {}
+        statement = (
+            select(MeetingAsset)
+            .where(MeetingAsset.meeting_id.in_(meeting_ids))
+            .distinct(MeetingAsset.meeting_id)
+            .order_by(MeetingAsset.meeting_id, desc(MeetingAsset.created_at))
+        )
+        return {asset.meeting_id: asset for asset in self.session.scalars(statement)}
+
     def get_for_meeting(self, meeting_id: str, asset_id: str) -> MeetingAsset | None:
         statement = select(MeetingAsset).where(
             MeetingAsset.meeting_id == meeting_id,

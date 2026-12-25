@@ -183,6 +183,9 @@ class Settings(BaseSettings):
     concurrency_limit_admin: int = Field(default=3, alias="CONCURRENCY_LIMIT_ADMIN")
     concurrency_limit_auth: int = Field(default=3, alias="CONCURRENCY_LIMIT_AUTH")
 
+    # Requests handled at once by one API process; keep at or below the database pool (5 + 10)
+    max_in_flight_requests: int = Field(default=15, gt=0, alias="MAX_IN_FLIGHT_REQUESTS")
+
     # Task guard
     task_limit_per_meeting: int = Field(default=2, alias="TASK_LIMIT_PER_MEETING")
     task_limit_per_user: int = Field(default=5, alias="TASK_LIMIT_PER_USER")

@@ -249,6 +249,8 @@ def stream_chat_events(
     channel = f"chat:{meeting_id}"
     pubsub = event_provider.subscribe(channel)
     snapshot = chat_service.stream_snapshot(context, meeting_id, turn_id)
+    # The stream stays open for minutes and needs no more queries, so give the connection back now.
+    chat_service.session.close()
 
     def event_stream():
         try:
