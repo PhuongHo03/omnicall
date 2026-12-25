@@ -145,6 +145,12 @@ class TranscriptRAGRepository:
         index.indexed_at = datetime.now(UTC)
         self.session.flush()
 
+    def get_indexes(self, meeting_ids: list[str]) -> dict[str, TranscriptRAGIndex]:
+        if not meeting_ids:
+            return {}
+        statement = select(TranscriptRAGIndex).where(TranscriptRAGIndex.meeting_id.in_(meeting_ids))
+        return {index.meeting_id: index for index in self.session.scalars(statement)}
+
     def get_index(self, meeting_id: str) -> TranscriptRAGIndex | None:
         return self.session.get(TranscriptRAGIndex, meeting_id)
 

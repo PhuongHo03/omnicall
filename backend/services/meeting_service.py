@@ -26,6 +26,7 @@ from backend.repositories.meeting_repository import (
     MeetingRepository,
 )
 from backend.services.chat_availability_service import (
+    MeetingChatCapability,
     MeetingChatAvailabilityService,
 )
 from backend.services.operational_log_service import OperationalLogService
@@ -81,7 +82,9 @@ class MeetingService:
 
     def list_meetings(self, context: CurrentUserContext, limit: int, offset: int) -> list[MeetingResponse]:
         meetings = self.meetings.list_for_owner(context.user_id, limit=limit, offset=offset)
-        return [self._meeting_response(m, self.assets.get_latest_for_meeting(m.id)) for m in meetings]
+        latest_assets = self.assets.get_latest_for_meetings([m.id for m in meetings])
+        chats = self.chat_availability.evaluate_many(meetings)
+        return [self._meeting_response(m, latest_assets.get(m.id), chats[m.id]) for m in meetings]
 
     def get_meeting(self, context: CurrentUserContext, meeting_id: str) -> MeetingDetailResponse:
         meeting = self._get_authorized_meeting(context, meeting_id)
@@ -317,9 +320,12 @@ class MeetingService:
         return size_bytes
 
     def _meeting_response(
-        self, meeting: Meeting, latest_asset: MeetingAsset | None = None
+        self,
+        meeting: Meeting,
+        latest_asset: MeetingAsset | None = None,
+        chat: MeetingChatCapability | None = None,
     ) -> MeetingResponse:
-        chat = self.chat_availability.evaluate(meeting)
+        chat = chat or self.chat_availability.evaluate(meeting)
         return MeetingResponse(
             id=meeting.id,
             title=meeting.title,

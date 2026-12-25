@@ -15,6 +15,7 @@ from backend.dtos.error_dto import ErrorResponse
 from backend.providers.app_metrics_provider import MetricsMiddleware
 from backend.providers.circuit_breaker import CircuitBreakerOpenError
 from backend.middlewares.concurrency_middleware import ConcurrencyMiddleware
+from backend.middlewares.in_flight_limit_middleware import InFlightLimitMiddleware
 from backend.middlewares.request_id_middleware import RequestIdMiddleware
 from backend.middlewares.rate_limit_middleware import RateLimitMiddleware
 from backend.utils.exceptions import ApplicationError
@@ -46,6 +47,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last so it wraps everything else, including middleware that waits on Redis.
+    app.add_middleware(InFlightLimitMiddleware, limit=settings.max_in_flight_requests)
 
     @app.exception_handler(ApplicationError)
     async def application_error_handler(_, exc: ApplicationError) -> JSONResponse:

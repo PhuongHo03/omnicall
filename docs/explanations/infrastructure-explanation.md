@@ -28,6 +28,7 @@ RAG settings include:
 
 | Variable | Purpose |
 |---|---|
+| `MAX_IN_FLIGHT_REQUESTS` | Requests one API process handles at once; keep at or below the database pool of 15 |
 | `CHAT_TURN_TIMEOUT_SECONDS` | Overall post-input-policy chat budget |
 | `TRANSCRIPT_RAG_VECTOR_PROVIDER` | `milvus` or lexical-only fallback |
 | `TRANSCRIPT_RAG_MILVUS_COLLECTION` | Active transcript collection |
